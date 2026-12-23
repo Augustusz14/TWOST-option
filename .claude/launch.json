@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "volatility", "runtimeExecutable": "python", "runtimeArgs": ["-m", "server.app"], "port": 8765 },
+    { "name": "layout", "runtimeExecutable": "python", "runtimeArgs": ["-m", "tools.dev_layout"], "port": 8766, "url": "http://127.0.0.1:8766" }
+  ]
+}

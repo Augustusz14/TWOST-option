@@ -1,0 +1,408 @@
+"""Dữ liệu cho trang Exposure và các lớp trên chart: GEX/DEX/VEX/CHEX theo strike, mặt 3D, OI x IV, EOD levels, nến.
+
+Quy ước suy từ số Quantdecay hiển thị ngày 21/12/2026 (data/quantdecay/exposure-2026-12-21.json):
+  GEX  = dấu x N x 100 x gamma x S^2 x 1%          call dương, put âm, USD mỗi 1% giá
+  DEX  = N x 100 x delta x S                       delta có dấu của người giữ, USD
+  VEX  = N x 100 x vanna x S x 1%                  không đảo dấu cho put, USD mỗi 1 điểm vol
+  CHEX = N x 100 x charm / 365                     không đảo dấu cho put, số cổ phiếu delta mỗi ngày
+N là số hợp đồng "live" của server/gex.py.
+"""
+import datetime as dt
+import math
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+from . import gex, pricing as px, trtrade, volatility as vol
+from .base import ET, SourceError, et
+
+GREEKS = ("gex", "dex", "vex", "chex")
+RAW = ("gamma", "delta", "vega", "vanna", "charm", "iv")
+ROWS = 51
+INTERVALS = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "D": "D", "W": "W"}
+
+
+def greeks(f, k, t, sigma, call):
+    """Greeks một option trên forward f, t theo năm. charm là thay đổi delta mỗi năm khi thời gian trôi tới."""
+    sd = sigma * np.sqrt(t)
+    d1 = np.log(f / k) / sd + 0.5 * sd
+    d2 = d1 - sd
+    pdf = np.exp(-0.5 * d1 * d1) / math.sqrt(2 * math.pi)
+    nd1 = px.norm_cdf(d1)
+    return {"gamma": pdf / (f * sd), "delta": np.where(call, nd1, nd1 - 1), "vega": f * pdf * np.sqrt(t) * 0.01,
+            "vanna": -pdf * d2 / sigma, "charm": pdf * d2 / (2 * t), "iv": sigma}
+
+
+def amounts(greek, b, n, s, t):
+    """Exposure từng hợp đồng."""
+    if greek == "gex":
+        return gex.contract_gex(b, n, s, t)
+    g = greeks(s * b["ratio"], b["k"], t, b["iv"], b["sign"] > 0)
+    return {"dex": n * 100 * g["delta"] * s, "vex": n * 100 * g["vanna"] * s * 0.01, "chex": n * 100 * g["charm"] / 365}[greek]
+
+
+def _split(b, v, ks):
+    """Cộng theo strike, tách call và put."""
+    i = np.searchsorted(ks, b["k"])
+    c = b["sign"] > 0
+    return (np.bincount(i[c], weights=v[c], minlength=len(ks)), np.bincount(i[~c], weights=v[~c], minlength=len(ks)))
+
+
+def _levels(ks, net, s):
+    """Mức GEX của trang Exposure. CR = GEX ròng dương lớn nhất, PS = âm nhất, KHÔNG giới hạn theo phía giá: mẫu có lúc ghi
+    CR dưới giá (11/12: 639, giá 640,22) và PS trên giá (10, 11, 14, 15/12), quy tắc theo phía không ra được các số đó."""
+    i, j = (int(np.argmax(net)), int(np.argmin(net))) if len(ks) else (None, None)
+    return {"call_resistance": float(ks[i]) if len(ks) and net[i] > 0 else None,
+            "put_support": float(ks[j]) if len(ks) and net[j] < 0 else None,
+            "gamma_flip": vol._r(gex.flip(ks, net, s), 2), "gamma_wall": float(ks[np.argmax(np.abs(net))]) if len(ks) else None}
+
+
+def greek_levels(ks, net, s, greek):
+    """Mức theo greek đang chọn, như trục của trang Exposure mẫu đổi nhãn theo greek (VANNA FLIP, CHARM WALL...).
+    gex giữ quy tắc đã đối chiếu (flip chỉ từ âm sang dương); greek khác lấy chỗ đổi dấu gần giá nhất, chiều nào cũng được."""
+    if greek == "gex":
+        lv = _levels(ks, net, s)
+        return {"call_resistance": lv["call_resistance"], "put_support": lv["put_support"],
+                "flip": lv["gamma_flip"], "wall": lv["gamma_wall"]}
+    # Đối chiếu kỳ 2026-12-23 (đọc 21/12): CHEX của mẫu lấy CR là strike âm nhất từ giá trở lên, PS là strike dương nhất
+    # từ giá trở xuống (ngược dấu với GEX). Wall là CR hoặc PS, cái nào có |net| lớn hơn. Khớp 12/12 mức của kỳ đó.
+    up, dn = gex.walls(ks, -net if greek == "chex" else net, s, 1)
+    cr, ps = (up[0] if up else None), (dn[0] if dn else None)
+    wall = max((v for v in (cr, ps) if v is not None), key=lambda v: abs(net[ks == v][0]), default=None)
+    x = np.concatenate([gex.crossings(ks, net), gex.crossings(ks, -net)])
+    near = x[np.argmin(np.abs(x - s))] if len(x) else math.nan
+    return {"call_resistance": cr, "put_support": ps,
+            "flip": vol._r(near, 2) if abs(near - s) <= s * gex.FLIP_WINDOW else None, "wall": wall}
+
+
+def _balance(call, put):
+    """DEALER BALANCE theo greek đang chọn: tổng phần dương của chân call, tổng phần âm của chân put, chỉ trên các
+    strike đang vẽ. Kỳ 2026-12-23, cộng trên đúng trục của mẫu (647–740): GEX 424/−137 so với 429/−142 triệu,
+    DEX 935/−169 so với 972/−171 triệu, VEX 12,5/−8,9 so với 12,7/−10,5 triệu, CHEX 57K/−1,0K so với 53K/−1K."""
+    return [vol._r(call[call > 0].sum(), 0), vol._r(put[put < 0].sum(), 0)]
+
+
+def _pick(b, mask):
+    return {k: v[mask] for k, v in b.items()}
+
+
+def _load(ticker):
+    b, exps, at, q = gex._book(ticker, "all", dead=False)
+    s, front = q["spot"], exps[0]
+    return b, exps, at, s, front, gex.contracts(b, s, b["vol"], "live", front), gex._years(b["exp"], at)
+
+
+def _expiry(exps, exp):
+    if exp == "all":
+        return None
+    try:
+        d = dt.date.fromisoformat(exp)
+    except ValueError:
+        d = None
+    if d not in exps:
+        raise ValueError("exp phải là all hoặc một ngày đáo hạn đang có")
+    return d
+
+
+def _realtime(ticker, exp, front, day):
+    """(khung trtrade1, None) hoặc (None, lý do). exp None nghĩa là mọi kỳ hạn."""
+    want = exp or front
+    if want == front and front == day:
+        frames, why = gex._frames(ticker, day, front)
+        return (frames[-1] if frames else None), why
+    # Kỳ khác, hoặc kỳ gần nhất sau giờ đóng cửa (kỳ ngày mai): OI của trtrade1 theo đúng kỳ đó.
+    try:
+        return trtrade.one_expiry(ticker, want, day, trtrade.ask_time(day)), None
+    except SourceError as e:
+        return None, str(e)
+
+
+def _round_ratio(one, frame, s):
+    """GEX trtrade1 là gamma thường, nên nhân theo tỉ lệ phần hiệu chỉnh ở strike tròn (gex.round_gamma).
+    Heat Tracker bỏ hiệu chỉnh này (gex._plain) còn Exposure giữ, vì số đo khác nhau. Trang Exposure của mẫu, 21/12/2026 18:50, lệch ở
+    strike bội số 5 khi bật / tắt: SPY kỳ 10 ngày 34% / 62%, SPY 25 ngày 39% / 70%, QQQ 3 ngày 50% / 51%. Vẫn lệch nhiều: chưa phải công thức đúng."""
+    ks, out = frame[2], np.ones(len(frame[2]))
+    if not one["round"].any():
+        return out
+    k, i = np.unique(one["k"], return_index=True)
+    t = gex._years(one["exp"][i], et(frame[0]))
+    f = s * one["ratio"][i]
+    up = 1 + gex.round_gamma(f, k, one["round"][i]) / np.maximum(gex.gamma(f, k, t, one["iv"][i]), 1e-9)
+    j = np.searchsorted(k, ks)
+    ok = (j < len(k)) & (k[np.minimum(j, len(k) - 1)] == ks)
+    out[ok] = up[j[ok]]
+    return out
+
+
+def exposure(ticker, greek="gex", exp="all"):
+    """Greek theo strike của phiên mới nhất. Sang ngày mới thì kỳ đã đáo hạn không còn trong tổng."""
+    full, exps, at, q = gex._book(ticker, "all", dead=False)
+    front_b, fexp, *_ = gex._book(ticker, "0dte", dead=False)
+    s, front, day = q["spot"], fexp[0], q["day"]
+    want = _expiry(exps, exp)
+    fr, why = _realtime(ticker, want, front, day)
+    fr0 = fr if want is None or want == front else _realtime(ticker, front, front, day)[0]
+
+    def table(name, e, frame):
+        if e is None:
+            return gex._all_sides(full, front_b, front, s, at, frame, name)
+        if e == front:
+            ks = np.unique(np.concatenate([front_b["k"], frame[2] if frame else []]))
+            return ks, *gex.front_sides(front_b, front, ks, s, et(frame[0]) if frame else at, front_b["vol"], "live", frame, name)
+        one = _pick(full, full["exp"] == e.toordinal())
+        if not len(one["k"]) and not frame:
+            raise SourceError("Kỳ đáo hạn này chưa có OI hay khối lượng")
+        ks = np.unique(np.concatenate([one["k"], frame[2] if frame else []]))
+        c, p = gex.sides(one, gex.unit(name, one, s, gex._years(one["exp"], at)) * one["oi"], ks)
+        if frame:
+            up = _round_ratio(one, frame, s) if name == "gex" else 1
+            i = np.searchsorted(ks, frame[2])
+            c[i], p[i] = frame[3][name][0] * up, frame[3][name][1] * up
+        return ks, c, p
+
+    gk, gc, gp = table("gex", want, fr)
+    ks, call, put = (gk, gc, gp) if greek == "gex" else table(greek, want, fr)
+    zk, zc, zp = (gk, gc, gp) if want == front else table("gex", front, fr0)
+    k0, c0, p0 = (ks, call, put) if want == front else (zk, zc, zp) if greek == "gex" else table(greek, front, fr0)
+    real = (call != 0) | (put != 0)  # nguồn trả cả strike không có hợp đồng, toàn số 0
+    ks, call, put = ks[real], call[real], put[real]
+    if not len(ks):
+        raise SourceError("Kỳ đáo hạn này chưa có số")
+    mid = int(np.argmin(np.abs(ks - s)))
+    lo = max(0, min(mid - ROWS // 2, len(ks) - ROWS))
+    part = slice(lo, lo + ROWS)
+    return {
+        "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(s, 2), "option_time": at.isoformat(timespec="seconds"),
+        **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q)) if x) or None,
+        "adjusted": greek == "gex" and want != front and ticker in gex.ROUND_TICKERS,
+        "gex_time": (et(fr[0]) if fr else at).isoformat(timespec="seconds"),
+        "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
+        "expiries": [{"exp": e.isoformat(), "dte": (e - day).days} for e in exps],
+        "rows": [[vol._r(k, 2), vol._r(c, 0), vol._r(p, 0)] for k, c, p in zip(ks[part], call[part], put[part])],
+        # Các mức là định nghĩa theo gamma nên luôn tính từ GEX; `peak` là strike lớn nhất của greek đang xem.
+        "levels": _levels(gk, gc + gp, s), "levels_0dte": _levels(zk, zc + zp, s),
+        "greek_levels": greek_levels(ks, call + put, s, greek),
+        "flip_note": gex.flip_note(gk, gc + gp, s),
+        "peak": float(ks[np.argmax(np.abs(call + put))]),
+        "front": front.isoformat(), "balance": [vol._r(gc.sum(), 0), vol._r(gp.sum(), 0)],
+        "greek_levels_0dte": greek_levels(k0, c0 + p0, s, greek), "greek_balance": _balance(call[part], put[part]),
+    }
+
+
+def surface(ticker, kind="gex", max_exp=8, points=41):
+    """Lưới strike x kỳ hạn. kind là một exposure (USD ròng theo strike) hoặc một greek của một hợp đồng call."""
+    b, exps, at, s, _front, n, t = _load(ticker)
+    v = amounts(kind, b, n, s, t) if kind in GREEKS else None
+    grid = np.linspace(s * 0.94, s * 1.06, points)
+    rows, used = [], []
+    for e in exps:
+        m = b["exp"] == e.toordinal()
+        if len(used) >= max_exp or m.sum() < 6:
+            continue
+        ks = np.unique(b["k"][m])
+        if v is not None:
+            c, p = _split(_pick(b, m), v[m], ks)
+            # Strike thưa ở kỳ xa: chia cho khoảng cách strike để các kỳ so được với nhau.
+            z = np.interp(grid, ks, (c + p) / np.maximum(np.gradient(ks), 0.5), left=0, right=0)
+        else:
+            i = np.searchsorted(b["k"][m], ks, sorter=np.argsort(b["k"][m], kind="stable"))
+            iv = b["iv"][m][np.argsort(b["k"][m], kind="stable")[i]]
+            f = s * b["ratio"][m][0]
+            z = greeks(f, grid, t[m][0], np.interp(grid, ks, iv), True)[kind]
+        rows.append(vol._list(z, 6))
+        used.append(e)
+    if len(rows) < 2:
+        raise SourceError("Chưa đủ kỳ đáo hạn để dựng bề mặt")
+    return {"ticker": ticker, "kind": kind, "spot": vol._r(s, 2), "option_time": at.isoformat(timespec="seconds"),
+            "strikes": vol._list(grid, 1), "expiries": [e.isoformat() for e in used],
+            "dte": [(e - at.date()).days for e in used], "z": rows,
+            # Exposure ghi kèm $ như mẫu (CHEX: số cổ phiếu delta mỗi ngày); greek của một hợp đồng thì không có đơn vị tiền.
+            "unit": "usd" if v is not None else None}
+
+
+def layers(ticker):
+    """OI x IV của kỳ gần nhất, và EOD levels: các mức chỉ theo OI tại giá đóng cửa phiên trước."""
+    b, exps, at, s, front, n, t = _load(ticker)
+    today = trtrade.session_day(ticker)
+    m = b["exp"] == front.toordinal()
+    ks = np.unique(b["k"][m])
+    c, p = _split(_pick(b, m), b["oi"][m], ks)
+    iv = np.array([b["iv"][m & (b["k"] == k)][0] for k in ks])
+    days = [d for d in trtrade.sessions(ticker) if d < today]
+    prev = trtrade.spots(ticker, days[-1])[-1][1] if days else s
+    g = gex.contract_gex(b, b["oi"], prev, t)
+
+    def at_close(mask):
+        k = np.unique(b["k"][mask])
+        cc, pp = _split(_pick(b, mask), g[mask], k)
+        return k, cc + pp
+    ak, an = at_close(np.ones(len(b["k"]), bool))
+    zk, zn = at_close(m)
+    top = zk[np.argsort(-np.abs(zn))][:6]
+    near = np.abs(ks - s) <= s * 0.06
+    return {
+        "ticker": ticker, "exp": front.isoformat(), "option_time": at.isoformat(timespec="seconds"), "spot": vol._r(s, 2),
+        "source": "trtrade1", "source_note": "OI suy ngược từ greek của trtrade1, sai số vài phần trăm",
+        "oi": {"rows": [[vol._r(k, 2), int(a), int(q), vol._r(i)] for k, a, q, i in zip(ks[near], c[near], p[near], iv[near])],
+               "call": int(c.sum()), "put": int(p.sum()), "most_at": float(ks[np.argmax(c + p)]), "atm_iv": vol._r(float(np.interp(s, ks, iv)))},
+        "eod": {"close": vol._r(prev, 2), "date": days[-1].isoformat() if days else None, **_levels(ak, an, prev),
+                "zero": _levels(zk, zn, prev), "gamma_ranks": [float(k) for k in top]},
+    }
+
+
+def flow(ticker, which=0, minutes=5):
+    """Flow Tracker cần giá và khối lượng từng hợp đồng; nguồn trtrade1 không có."""
+    raise SourceError(gex.NO_VOLUME + ", nên Flow Tracker không có số")
+
+
+def bars(ticker, interval="5m"):
+    """Nến trong giờ chính (09:30 đến 16:00) của các phiên trtrade1 còn giữ hoặc đã lưu trên máy. Không có khối lượng."""
+    n = INTERVALS[interval]
+    days = trtrade.sessions(ticker)
+    out = []
+    for d in days[-5:] if n in (1, 3) else days:
+        try:
+            pts = trtrade.spots(ticker, d)
+        except SourceError:
+            continue
+        if n not in ("D", "W"):
+            out += [list(b) for b in trtrade.bars(trtrade.held(pts)[0], n)]
+            continue
+        p = [v for _, v in pts]
+        b = [pts[0][0], p[0], max(p), min(p), p[-1]]
+        if n == "W" and out and et(out[-1][0]).isocalendar()[:2] == d.isocalendar()[:2]:
+            o = out[-1]
+            o[2], o[3], o[4] = max(o[2], b[2]), min(o[3], b[3]), b[4]
+        else:
+            out.append(b)
+    if not out:
+        raise SourceError("Nguồn chưa trả nến nào")
+    step = {"D": 86400, "W": 604800}.get(n) or n * 60
+    return {"ticker": ticker, "interval": interval, "step": step, "columns": ["t", "open", "high", "low", "close", "volume"],
+            "source": "trtrade1", "source_note": "Một giá mỗi phút, chỉ trong giờ chính; không có khối lượng",
+            "rows": [[r[0], *(vol._r(v, 2) for v in r[1:5]), 0] for r in out[-1500:]]}
+
+
+def _session(ticker, text):
+    """Ngày phiên từ ô "Session (blank = latest)": None nghĩa là phiên mới nhất."""
+    if not text:
+        return None
+    try:
+        day = dt.date.fromisoformat(text)
+    except ValueError:
+        raise ValueError("session phải có dạng YYYY-MM-DD") from None
+    if day.weekday() >= 5:
+        raise ValueError("session phải là ngày giao dịch (thứ Hai đến thứ Sáu)")
+    return day
+
+
+def exposure_at(ticker, greek="gex", exp="all", session=None):
+    """Như exposure(), cộng trường "session". Phiên cũ thì lấy số trtrade1 lúc 15:59 của phiên đó."""
+    latest = trtrade.session_day(ticker)
+    if session and session > latest:
+        raise ValueError(f"session {session} chưa diễn ra; phiên mới nhất là {latest}")
+    if not session or session == latest:
+        return dict(exposure(ticker, greek, exp), session=latest.isoformat())
+    return _past(ticker, greek, exp, session)
+
+
+def _past(ticker, greek, exp, day):
+    """Exposure một phiên cũ, theo số trtrade1 lưu lúc 15:59 của phiên đó."""
+    when = dt.datetime.combine(day, trtrade.LAST, ET)
+    iv = trtrade.surface(ticker, day)["points"]
+    cands = [e for e in iv if e >= day][:gex.SCOPES["all"]]
+    if exp != "all":
+        try:
+            cands = [dt.date.fromisoformat(exp)]
+        except ValueError:
+            raise ValueError("exp phải là all hoặc một ngày đáo hạn") from None
+
+    def get(e):
+        try:
+            return e, trtrade.one_expiry(ticker, e, day, when)
+        except SourceError:
+            return e, None
+
+    with ThreadPoolExecutor(6) as pool:
+        got = [(e, f) for e, f in pool.map(get, cands) if f]
+    if not got:
+        raise SourceError(f"trtrade1 không có số của {ticker} phiên {day}" + ("" if exp == "all" else f", kỳ {exp}"))
+    ks = np.unique(np.concatenate([f[2] for _, f in got]))
+    spot = next((f[1] for e, f in got if e == day), got[0][1][1])
+
+    def total(name, only=None):
+        c, p = np.zeros(len(ks)), np.zeros(len(ks))
+        for e, f in got:
+            if only and e != only:
+                continue
+            i = np.searchsorted(ks, f[2])
+            up = _past_round(ticker, iv.get(e), e, day, f, when) if name == "gex" else 1
+            c[i] += f[3][name][0] * up
+            p[i] += f[3][name][1] * up
+        return c, p
+
+    gc, gp = total("gex")
+    call, put = (gc, gp) if greek == "gex" else total(greek)
+    zc, zp = total("gex", day)
+    yc, yp = (zc, zp) if greek == "gex" else total(greek, day)
+    real = (call != 0) | (put != 0)
+    k, call, put = ks[real], call[real], put[real]
+    mid = int(np.argmin(np.abs(k - spot)))
+    lo = max(0, min(mid - ROWS // 2, len(k) - ROWS))
+    return {
+        "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(spot, 2), "session": day.isoformat(),
+        "option_time": when.isoformat(timespec="seconds"), "source": "trtrade1",
+        "source_note": "Phiên cũ: số trtrade1 lúc 15:59; riêng 0DTE chỉ có các strike quanh giá khoảng 5%.",
+        "adjusted": greek == "gex" and ticker in gex.ROUND_TICKERS,
+        "gex_time": et(max(f[0] for _, f in got)).isoformat(timespec="seconds"),
+        "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
+        "expiries": [{"exp": e.isoformat(), "dte": (e - day).days} for e, _ in got],
+        "rows": [[vol._r(a, 2), vol._r(b, 0), vol._r(c, 0)] for a, b, c in zip(k[lo:lo + ROWS], call[lo:lo + ROWS], put[lo:lo + ROWS])],
+        "levels": _levels(ks, gc + gp, spot), "levels_0dte": _levels(ks, zc + zp, spot) if (zc != 0).any() or (zp != 0).any() else None,
+        "greek_levels": greek_levels(k, call + put, spot, greek),
+        "flip_note": gex.flip_note(ks, gc + gp, spot),
+        "peak": float(k[np.argmax(np.abs(call + put))]) if len(k) else None,
+        "front": day.isoformat(), "balance": [vol._r(gc.sum(), 0), vol._r(gp.sum(), 0)],
+        "greek_levels_0dte": greek_levels(ks, yc + yp, spot, greek) if (yc != 0).any() or (yp != 0).any() else None,
+        "greek_balance": _balance(call[lo:lo + ROWS], put[lo:lo + ROWS]),
+    }
+
+
+def _past_round(ticker, smile, e, day, frame, when):
+    """Hệ số strike tròn (gex.round_gamma) cho một kỳ của phiên cũ, theo IV của chính phiên đó."""
+    ks, out = frame[2], np.ones(len(frame[2]))
+    on = gex._round(ticker, ks, (e - day).days)
+    if smile is None or not on.any():
+        return out
+    t = gex._years(np.full(len(ks), e.toordinal()), when)
+    f = frame[1] * math.exp(vol.RATE * t[0])
+    return 1 + gex.round_gamma(f, ks, on) / np.maximum(gex.gamma(f, ks, t, np.interp(ks, *smile)), 1e-9)
+
+
+def route(path, ticker, q):
+    """Các lệnh mới; trả (khoá cache, số giây giữ, hàm tính) hoặc None nếu không phải lệnh của file này."""
+    one = lambda name, default, allowed: _one(q, name, default, allowed)
+    if path == "/api/gex/exposure":
+        g, e = one("greek", "gex", GREEKS), q.get("exp", ["all"])[0]
+        day = _session(ticker, q.get("session", [""])[0].strip())
+        past = day is not None and day < dt.datetime.now(ET).date()  # phiên đã đóng thì số không đổi nữa
+        return ("expo", ticker, g, e, day), 3600 if past else 30, lambda: exposure_at(ticker, g, e, day)
+    if path == "/api/gex/surface":
+        k = one("kind", "gex", GREEKS + RAW)
+        return ("surf", ticker, k), 60, lambda: surface(ticker, k)
+    if path == "/api/gex/flow":
+        w, m = int(one("exp", "0", ("0", "1", "2"))), int(one("minutes", "5", ("1", "5", "15")))
+        return ("flow", ticker, w, m), 150, lambda: flow(ticker, w, m)
+    if path == "/api/gex/layers":
+        return ("layers", ticker), 60, lambda: layers(ticker)
+    if path == "/api/bars":
+        i = one("interval", "5m", tuple(INTERVALS))
+        return ("bars", ticker, i), 15, lambda: bars(ticker, i)
+    return None
+
+
+def _one(q, name, default, allowed):
+    v = q.get(name, [default])[0]
+    if v not in allowed:
+        raise ValueError(f"{name} phải là một trong {list(allowed)}")
+    return v

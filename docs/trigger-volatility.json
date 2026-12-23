@@ -1,0 +1,1791 @@
+[
+  {
+    "id": "EM_EXTREME",
+    "module": "expected_move",
+    "name_vi": "Giá vượt 2 lần biên độ kỳ vọng",
+    "condition": "em_close >= k",
+    "inputs": [
+      "em_touch",
+      "em_close",
+      "ref",
+      "move",
+      "px",
+      "side_vi",
+      "bar_age_min",
+      "em_frozen"
+    ],
+    "params": {
+      "k": 2.0
+    },
+    "params_by_ticker": {},
+    "sides": [
+      "up",
+      "down"
+    ],
+    "rearm": "new_session",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 0,
+    "confirm": 2,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "critical",
+    "message_vi": "{ticker}: giá {px:.2f} đã vượt {k:.1f} lần expected move phía {side_vi} (tham chiếu {ref:.2f}, biên độ ±{move:.2f}).",
+    "data_quality": [
+      {
+        "id": "bar_fresh",
+        "expr": "bar_age_min <= 7",
+        "why_vi": "Nến 5 phút vừa đóng phải là nến mới nhất"
+      },
+      {
+        "id": "em_sane",
+        "expr": "ref > 0 and 0.2 <= 100*move/ref <= 8",
+        "why_vi": "Biên độ một phiên ngoài 0,2% đến 8% gần như chắc chắn là lỗi IV hoặc lỗi giá tham chiếu"
+      },
+      {
+        "id": "em_frozen",
+        "expr": "em_frozen == True",
+        "why_vi": "Dải phải đóng băng từ đầu phiên, không tính lại theo IV đang chạy"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "bar_time",
+      "from": "09:35",
+      "to": "16:00",
+      "to_early_close": "13:00"
+    },
+    "suppresses": [
+      "EM_BREAK",
+      "EM_REACH"
+    ],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm nến ngày (tham chiếu = giá mở cửa, IV = chỉ số vol phiên trước): số lần giá cao/thấp chạm mức k và số lần đóng cửa ngoài mức k mỗi tháng; kèm 58 phiên nến 5 phút chạy đúng luật này",
+      "sessions": 249,
+      "touch_per_month": {
+        "QQQ": 0.4,
+        "SPY": 0.3,
+        "GLD": 0.4
+      },
+      "close_beyond_per_month": {
+        "QQQ": 0.3,
+        "SPY": 0.2,
+        "GLD": 0.0
+      },
+      "touch_per_month_iv_x0.89": {
+        "QQQ": 0.6,
+        "SPY": 0.5,
+        "GLD": 0.5
+      },
+      "rule_58_sessions_per_month": {
+        "QQQ": 0.4,
+        "SPY": 0.4,
+        "GLD": 0.0
+      },
+      "rule_58_sessions_per_month_iv_x0.89": {
+        "QQQ": 1.1,
+        "SPY": 0.7,
+        "GLD": 0.0
+      }
+    }
+  },
+  {
+    "id": "EM_BREAK",
+    "module": "expected_move",
+    "name_vi": "Giá phá dải expected move",
+    "condition": "em_close >= k",
+    "inputs": [
+      "em_touch",
+      "em_close",
+      "ref",
+      "move",
+      "px",
+      "side_vi",
+      "bar_age_min",
+      "em_frozen"
+    ],
+    "params": {
+      "k": 1.25
+    },
+    "params_by_ticker": {},
+    "sides": [
+      "up",
+      "down"
+    ],
+    "rearm": "new_session",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 0,
+    "confirm": 2,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "warn",
+    "message_vi": "{ticker}: giá {px:.2f} đóng 2 nến 5 phút ngoài {k:.2f} lần expected move phía {side_vi} (tham chiếu {ref:.2f}, biên độ ±{move:.2f}).",
+    "data_quality": [
+      {
+        "id": "bar_fresh",
+        "expr": "bar_age_min <= 7",
+        "why_vi": "Nến 5 phút vừa đóng phải là nến mới nhất"
+      },
+      {
+        "id": "em_sane",
+        "expr": "ref > 0 and 0.2 <= 100*move/ref <= 8",
+        "why_vi": "Biên độ một phiên ngoài 0,2% đến 8% gần như chắc chắn là lỗi IV hoặc lỗi giá tham chiếu"
+      },
+      {
+        "id": "em_frozen",
+        "expr": "em_frozen == True",
+        "why_vi": "Dải phải đóng băng từ đầu phiên, không tính lại theo IV đang chạy"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "bar_time",
+      "from": "09:35",
+      "to": "16:00",
+      "to_early_close": "13:00"
+    },
+    "suppresses": [
+      "EM_REACH"
+    ],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm nến ngày (tham chiếu = giá mở cửa, IV = chỉ số vol phiên trước): số lần giá cao/thấp chạm mức k và số lần đóng cửa ngoài mức k mỗi tháng; kèm 58 phiên nến 5 phút chạy đúng luật này",
+      "sessions": 249,
+      "touch_per_month": {
+        "QQQ": 2.2,
+        "SPY": 1.7,
+        "GLD": 1.8
+      },
+      "close_beyond_per_month": {
+        "QQQ": 0.8,
+        "SPY": 0.8,
+        "GLD": 0.8
+      },
+      "touch_per_month_iv_x0.89": {
+        "QQQ": 3.5,
+        "SPY": 2.6,
+        "GLD": 2.4
+      },
+      "rule_58_sessions_per_month": {
+        "QQQ": 2.2,
+        "SPY": 2.2,
+        "GLD": 0.7
+      },
+      "rule_58_sessions_per_month_iv_x0.89": {
+        "QQQ": 4.0,
+        "SPY": 4.0,
+        "GLD": 1.1
+      }
+    }
+  },
+  {
+    "id": "EM_REACH",
+    "module": "expected_move",
+    "name_vi": "Giá chạm biên expected move",
+    "condition": "em_touch >= k",
+    "inputs": [
+      "em_touch",
+      "em_close",
+      "ref",
+      "move",
+      "px",
+      "side_vi",
+      "bar_age_min",
+      "em_frozen"
+    ],
+    "params": {
+      "k": 1.0
+    },
+    "params_by_ticker": {},
+    "sides": [
+      "up",
+      "down"
+    ],
+    "rearm": "new_session",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: giá chạm biên {side_vi} của expected move tại {px:.2f} (tham chiếu {ref:.2f}, biên độ ±{move:.2f}).",
+    "data_quality": [
+      {
+        "id": "bar_fresh",
+        "expr": "bar_age_min <= 7",
+        "why_vi": "Nến 5 phút vừa đóng phải là nến mới nhất"
+      },
+      {
+        "id": "em_sane",
+        "expr": "ref > 0 and 0.2 <= 100*move/ref <= 8",
+        "why_vi": "Biên độ một phiên ngoài 0,2% đến 8% gần như chắc chắn là lỗi IV hoặc lỗi giá tham chiếu"
+      },
+      {
+        "id": "em_frozen",
+        "expr": "em_frozen == True",
+        "why_vi": "Dải phải đóng băng từ đầu phiên, không tính lại theo IV đang chạy"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "bar_time",
+      "from": "09:35",
+      "to": "16:00",
+      "to_early_close": "13:00"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm nến ngày (tham chiếu = giá mở cửa, IV = chỉ số vol phiên trước): số lần giá cao/thấp chạm mức k và số lần đóng cửa ngoài mức k mỗi tháng; kèm 58 phiên nến 5 phút chạy đúng luật này",
+      "sessions": 249,
+      "touch_per_month": {
+        "QQQ": 4.6,
+        "SPY": 3.5,
+        "GLD": 3.0
+      },
+      "close_beyond_per_month": {
+        "QQQ": 2.3,
+        "SPY": 1.5,
+        "GLD": 1.6
+      },
+      "touch_per_month_iv_x0.89": {
+        "QQQ": 5.7,
+        "SPY": 4.6,
+        "GLD": 4.2
+      },
+      "rule_58_sessions_per_month": {
+        "QQQ": 6.5,
+        "SPY": 6.2,
+        "GLD": 2.9
+      },
+      "rule_58_sessions_per_month_iv_x0.89": {
+        "QQQ": 7.6,
+        "SPY": 7.6,
+        "GLD": 4.0
+      }
+    }
+  },
+  {
+    "id": "IV_SPIKE",
+    "module": "vol_flow",
+    "name_vi": "IV tăng vọt trong 30 phút",
+    "condition": "d_iv7 >= max(abs_pts, rel*iv7_ago)",
+    "inputs": [
+      "iv7",
+      "iv7_ago",
+      "d_iv7",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv7_legs_ok",
+      "iv7_width_pts",
+      "legs_same_direction",
+      "window_gap_max_min"
+    ],
+    "params": {
+      "abs_pts": 2.0,
+      "rel": 0.1,
+      "window_min": 30,
+      "max_width_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {
+      "GLD": {
+        "abs_pts": 1.2,
+        "rel": 0.06,
+        "max_width_pts": 0.6
+      }
+    },
+    "sides": null,
+    "rearm": "d_iv7 <= 0.5*max(abs_pts, rel*iv7_ago)",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 60,
+    "confirm": 2,
+    "confirm_rearm": 1,
+    "once_per_session": false,
+    "severity": "warn",
+    "message_vi": "{ticker}: IV 7 ngày tăng vọt {d_iv7:+.1f} điểm trong {window_min} phút, từ {iv7_ago:.1f}% lên {iv7:.1f}%.",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv7_legs",
+        "expr": "iv7_legs_ok and iv7_width_pts <= max_width_pts",
+        "why_vi": "Cần đủ hai kỳ kẹp 7 ngày, bỏ 0DTE, và spread quy ra điểm vol phải hẹp hơn hẳn ngưỡng"
+      },
+      {
+        "id": "same_direction",
+        "expr": "legs_same_direction",
+        "why_vi": "Hai kỳ kẹp 7 ngày phải cùng chiều; chỉ một kỳ nhảy thường là lỗi báo giá"
+      },
+      {
+        "id": "window_complete",
+        "expr": "window_gap_max_min <= 10",
+        "why_vi": "Trong 30 phút không được thiếu quá 1 mẫu liền nhau"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "10:15",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": {
+      "basis_vi": "CHƯA KIỂM CHỨNG. Chỉ thử phụ trên nến 5 phút với chỉ số vol thay IV 7 ngày: ^VIX9D cho SPY (gần đúng kỳ hạn), ^VXN và ^GVZ cho QQQ, GLD (30 ngày, ít nhảy hơn IV 7 ngày nên số này là cận dưới)",
+      "sessions": {
+        "QQQ": 38,
+        "SPY": 58,
+        "GLD": 38
+      },
+      "n": {
+        "QQQ": 3,
+        "SPY": 13,
+        "GLD": 1
+      },
+      "per_month": {
+        "QQQ": 1.7,
+        "SPY": 4.7,
+        "GLD": 0.6
+      }
+    }
+  },
+  {
+    "id": "IV_CRUSH",
+    "module": "vol_flow",
+    "name_vi": "IV sụp nhanh trong 30 phút",
+    "condition": "d_iv7 <= -max(abs_pts, rel*iv7_ago)",
+    "inputs": [
+      "iv7",
+      "iv7_ago",
+      "d_iv7",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv7_legs_ok",
+      "iv7_width_pts",
+      "legs_same_direction",
+      "window_gap_max_min"
+    ],
+    "params": {
+      "abs_pts": 1.5,
+      "rel": 0.08,
+      "window_min": 30,
+      "max_width_pts": 0.75,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {
+      "GLD": {
+        "abs_pts": 1.0,
+        "rel": 0.05,
+        "max_width_pts": 0.5
+      }
+    },
+    "sides": null,
+    "rearm": "d_iv7 >= -0.5*max(abs_pts, rel*iv7_ago)",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 60,
+    "confirm": 2,
+    "confirm_rearm": 1,
+    "once_per_session": false,
+    "severity": "warn",
+    "message_vi": "{ticker}: IV 7 ngày sụp nhanh, {d_iv7:+.1f} điểm trong {window_min} phút, từ {iv7_ago:.1f}% xuống {iv7:.1f}%.",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv7_legs",
+        "expr": "iv7_legs_ok and iv7_width_pts <= max_width_pts",
+        "why_vi": "Cần đủ hai kỳ kẹp 7 ngày, bỏ 0DTE, và spread quy ra điểm vol phải hẹp hơn hẳn ngưỡng"
+      },
+      {
+        "id": "same_direction",
+        "expr": "legs_same_direction",
+        "why_vi": "Hai kỳ kẹp 7 ngày phải cùng chiều; chỉ một kỳ nhảy thường là lỗi báo giá"
+      },
+      {
+        "id": "window_complete",
+        "expr": "window_gap_max_min <= 10",
+        "why_vi": "Trong 30 phút không được thiếu quá 1 mẫu liền nhau"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "10:15",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": {
+      "basis_vi": "CHƯA KIỂM CHỨNG. Chỉ thử phụ trên nến 5 phút với chỉ số vol thay IV 7 ngày: ^VIX9D cho SPY (gần đúng kỳ hạn), ^VXN và ^GVZ cho QQQ, GLD (30 ngày, ít nhảy hơn IV 7 ngày nên số này là cận dưới)",
+      "sessions": {
+        "QQQ": 38,
+        "SPY": 58,
+        "GLD": 38
+      },
+      "n": {
+        "QQQ": 0,
+        "SPY": 12,
+        "GLD": 0
+      },
+      "per_month": {
+        "QQQ": 0.0,
+        "SPY": 4.3,
+        "GLD": 0.0
+      }
+    }
+  },
+  {
+    "id": "IV_X_BELOW_ARV",
+    "module": "vol_flow",
+    "name_vi": "IV cắt xuống dưới ARV",
+    "condition": "iv_arv <= -hy_pts",
+    "inputs": [
+      "iv7",
+      "arv",
+      "iv_arv",
+      "arv_bars",
+      "diurnal_sessions",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv7_legs_ok",
+      "iv7_width_pts"
+    ],
+    "params": {
+      "hy_pts": 1.0,
+      "arv_bars_n": 24,
+      "max_width_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "iv_arv >= hy_pts",
+    "init": "disarmed",
+    "reset_on_session": true,
+    "cooldown_min": 30,
+    "confirm": 2,
+    "confirm_rearm": 2,
+    "once_per_session": false,
+    "severity": "warn",
+    "message_vi": "{ticker}: ARV 2 giờ {arv:.1f}% đã vượt IV 7 ngày {iv7:.1f}% (chênh {iv_arv:+.1f} điểm).",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv7_legs",
+        "expr": "iv7_legs_ok and iv7_width_pts <= max_width_pts",
+        "why_vi": "Cần đủ hai kỳ kẹp 7 ngày, bỏ 0DTE, và spread quy ra điểm vol phải hẹp hơn hẳn ngưỡng"
+      },
+      {
+        "id": "arv_ready",
+        "expr": "arv_bars >= 24 and diurnal_sessions >= 10",
+        "why_vi": "ARV cần đủ 24 nến 5 phút và hệ số giờ trong ngày từ ít nhất 10 phiên"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "11:30",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": {
+      "basis_vi": "CHƯA KIỂM CHỨNG. Chỉ thử phụ trên nến 5 phút với chỉ số vol thay IV 7 ngày: ^VIX9D cho SPY (gần đúng kỳ hạn), ^VXN và ^GVZ cho QQQ, GLD (30 ngày, ít nhảy hơn IV 7 ngày nên số này là cận dưới)",
+      "sessions": {
+        "QQQ": 28,
+        "SPY": 48,
+        "GLD": 28
+      },
+      "n": {
+        "QQQ": 3,
+        "SPY": 5,
+        "GLD": 3
+      },
+      "per_month": {
+        "QQQ": 2.2,
+        "SPY": 2.2,
+        "GLD": 2.2
+      }
+    }
+  },
+  {
+    "id": "IV_X_ABOVE_ARV",
+    "module": "vol_flow",
+    "name_vi": "IV cắt lên trên ARV",
+    "condition": "iv_arv >= hy_pts",
+    "inputs": [
+      "iv7",
+      "arv",
+      "iv_arv",
+      "arv_bars",
+      "diurnal_sessions",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv7_legs_ok",
+      "iv7_width_pts"
+    ],
+    "params": {
+      "hy_pts": 1.0,
+      "arv_bars_n": 24,
+      "max_width_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "iv_arv <= -hy_pts",
+    "init": "disarmed",
+    "reset_on_session": true,
+    "cooldown_min": 30,
+    "confirm": 2,
+    "confirm_rearm": 2,
+    "once_per_session": false,
+    "severity": "info",
+    "message_vi": "{ticker}: IV 7 ngày {iv7:.1f}% trở lại trên ARV 2 giờ {arv:.1f}% (chênh {iv_arv:+.1f} điểm).",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv7_legs",
+        "expr": "iv7_legs_ok and iv7_width_pts <= max_width_pts",
+        "why_vi": "Cần đủ hai kỳ kẹp 7 ngày, bỏ 0DTE, và spread quy ra điểm vol phải hẹp hơn hẳn ngưỡng"
+      },
+      {
+        "id": "arv_ready",
+        "expr": "arv_bars >= 24 and diurnal_sessions >= 10",
+        "why_vi": "ARV cần đủ 24 nến 5 phút và hệ số giờ trong ngày từ ít nhất 10 phiên"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "11:30",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": {
+      "basis_vi": "CHƯA KIỂM CHỨNG. Chỉ thử phụ trên nến 5 phút với chỉ số vol thay IV 7 ngày: ^VIX9D cho SPY (gần đúng kỳ hạn), ^VXN và ^GVZ cho QQQ, GLD (30 ngày, ít nhảy hơn IV 7 ngày nên số này là cận dưới)",
+      "sessions": {
+        "QQQ": 28,
+        "SPY": 48,
+        "GLD": 28
+      },
+      "n": {
+        "QQQ": 3,
+        "SPY": 5,
+        "GLD": 0
+      },
+      "per_month": {
+        "QQQ": 2.2,
+        "SPY": 2.2,
+        "GLD": 0.0
+      }
+    }
+  },
+  {
+    "id": "TS_INVERT",
+    "module": "term_structure",
+    "name_vi": "Term structure đảo ngược",
+    "condition": "ts_ratio >= on",
+    "inputs": [
+      "ts_ratio",
+      "iv7",
+      "iv30",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv7_legs_ok",
+      "iv7_width_pts",
+      "iv30_legs_ok",
+      "iv30_width_pts"
+    ],
+    "params": {
+      "on": 1.03,
+      "off": 0.97,
+      "max_width_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "ts_ratio <= off",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 120,
+    "confirm": 3,
+    "confirm_rearm": 3,
+    "once_per_session": true,
+    "severity": "warn",
+    "message_vi": "{ticker}: term structure đảo ngược, IV 7 ngày {iv7:.1f}% cao hơn IV 30 ngày {iv30:.1f}% (tỷ lệ {ts_ratio:.2f}).",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv7_legs",
+        "expr": "iv7_legs_ok and iv7_width_pts <= max_width_pts",
+        "why_vi": "Cần đủ hai kỳ kẹp 7 ngày, bỏ 0DTE, và spread quy ra điểm vol phải hẹp hơn hẳn ngưỡng"
+      },
+      {
+        "id": "iv30_legs",
+        "expr": "iv30_legs_ok and iv30_width_pts <= 1.0",
+        "why_vi": "Cần đủ hai kỳ kẹp 30 ngày và spread hẹp"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "09:45",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy_spy_only",
+    "measured": {
+      "basis_vi": "Chỉ SPY: tỷ lệ ^VIX9D/^VIX đóng cửa ngày trong 1 năm. QQQ và GLD chưa kiểm chứng",
+      "sessions": 250,
+      "n": {
+        "SPY": 7
+      },
+      "per_month": {
+        "SPY": 0.59
+      }
+    }
+  },
+  {
+    "id": "TS_NORMAL",
+    "module": "term_structure",
+    "name_vi": "Term structure trở lại bình thường",
+    "condition": "ts_ratio <= off",
+    "inputs": [
+      "ts_ratio",
+      "iv7",
+      "iv30",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv7_legs_ok",
+      "iv7_width_pts",
+      "iv30_legs_ok",
+      "iv30_width_pts"
+    ],
+    "params": {
+      "on": 1.03,
+      "off": 0.97,
+      "max_width_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "ts_ratio >= on",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 120,
+    "confirm": 3,
+    "confirm_rearm": 3,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: term structure trở lại dốc lên, IV 7 ngày {iv7:.1f}% thấp hơn IV 30 ngày {iv30:.1f}% (tỷ lệ {ts_ratio:.2f}).",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv7_legs",
+        "expr": "iv7_legs_ok and iv7_width_pts <= max_width_pts",
+        "why_vi": "Cần đủ hai kỳ kẹp 7 ngày, bỏ 0DTE, và spread quy ra điểm vol phải hẹp hơn hẳn ngưỡng"
+      },
+      {
+        "id": "iv30_legs",
+        "expr": "iv30_legs_ok and iv30_width_pts <= 1.0",
+        "why_vi": "Cần đủ hai kỳ kẹp 30 ngày và spread hẹp"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "09:45",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy_spy_only",
+    "measured": {
+      "basis_vi": "Chỉ SPY: tỷ lệ ^VIX9D/^VIX đóng cửa ngày trong 1 năm. QQQ và GLD chưa kiểm chứng",
+      "sessions": 250,
+      "n": {
+        "SPY": 7
+      },
+      "per_month": {
+        "SPY": 0.59
+      }
+    }
+  },
+  {
+    "id": "RR25_PUT_STEEPEN",
+    "module": "risk_reversal",
+    "name_vi": "RR25 nghiêng mạnh về put",
+    "condition": "rr30_z <= -z and rr30 - rr30_med <= -abs_pts",
+    "inputs": [
+      "rr30",
+      "rr30_med",
+      "rr30_z",
+      "n_hist",
+      "rr_legs_fit_ok",
+      "fit_error_max_pts",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv30_legs_ok",
+      "iv30_width_pts"
+    ],
+    "params": {
+      "z": 2.5,
+      "z_rearm": 1.0,
+      "abs_pts": 1.0,
+      "lookback": 20,
+      "min_hist": 15,
+      "mad_floor_pts": 0.3,
+      "max_fit_error_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "rr30_z >= -z_rearm",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 3,
+    "confirm_rearm": 3,
+    "once_per_session": true,
+    "severity": "warn",
+    "message_vi": "{ticker}: RR25 30 ngày {rr30:+.1f} điểm, thấp hơn trung vị {lookback} phiên ({rr30_med:+.1f}); put đang đắt lên so với call.",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv30_legs",
+        "expr": "iv30_legs_ok and iv30_width_pts <= 1.0",
+        "why_vi": "Cần đủ hai kỳ kẹp 30 ngày và spread hẹp"
+      },
+      {
+        "id": "smile_fit",
+        "expr": "rr_legs_fit_ok and fit_error_max_pts <= max_fit_error_pts",
+        "why_vi": "Smile khớp quá lỏng thì RR25/BF25 không đáng tin"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= min_hist",
+        "why_vi": "Cần ít nhất 15 phiên lưu lúc 15:45 trong 20 phiên gần nhất"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "10:00",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": null
+  },
+  {
+    "id": "RR25_CALL_STEEPEN",
+    "module": "risk_reversal",
+    "name_vi": "RR25 nghiêng mạnh về call",
+    "condition": "rr30_z >= z and rr30 - rr30_med >= abs_pts",
+    "inputs": [
+      "rr30",
+      "rr30_med",
+      "rr30_z",
+      "n_hist",
+      "rr_legs_fit_ok",
+      "fit_error_max_pts",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv30_legs_ok",
+      "iv30_width_pts"
+    ],
+    "params": {
+      "z": 2.5,
+      "z_rearm": 1.0,
+      "abs_pts": 1.0,
+      "lookback": 20,
+      "min_hist": 15,
+      "mad_floor_pts": 0.3,
+      "max_fit_error_pts": 1.0,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "rr30_z <= z_rearm",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 3,
+    "confirm_rearm": 3,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: RR25 30 ngày {rr30:+.1f} điểm, cao hơn trung vị {lookback} phiên ({rr30_med:+.1f}); call đang đắt lên so với put.",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv30_legs",
+        "expr": "iv30_legs_ok and iv30_width_pts <= 1.0",
+        "why_vi": "Cần đủ hai kỳ kẹp 30 ngày và spread hẹp"
+      },
+      {
+        "id": "smile_fit",
+        "expr": "rr_legs_fit_ok and fit_error_max_pts <= max_fit_error_pts",
+        "why_vi": "Smile khớp quá lỏng thì RR25/BF25 không đáng tin"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= min_hist",
+        "why_vi": "Cần ít nhất 15 phiên lưu lúc 15:45 trong 20 phiên gần nhất"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "10:00",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": null
+  },
+  {
+    "id": "BF25_WIDEN",
+    "module": "butterfly",
+    "name_vi": "BF25 mở rộng",
+    "condition": "bf30_z >= z and bf30 - bf30_med >= abs_pts",
+    "inputs": [
+      "bf30",
+      "bf30_med",
+      "bf30_z",
+      "n_hist",
+      "rr_legs_fit_ok",
+      "fit_error_max_pts",
+      "option_age_min",
+      "chain_stale",
+      "fwd_spot_gap_pct",
+      "iv30_legs_ok",
+      "iv30_width_pts"
+    ],
+    "params": {
+      "z": 2.5,
+      "z_rearm": 1.0,
+      "abs_pts": 0.4,
+      "lookback": 20,
+      "min_hist": 15,
+      "mad_floor_pts": 0.15,
+      "max_fit_error_pts": 0.75,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "bf30_z <= z_rearm",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 3,
+    "confirm_rearm": 3,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: BF25 30 ngày {bf30:+.2f} điểm, cao hơn trung vị {lookback} phiên ({bf30_med:+.2f}); hai cánh smile đang đắt lên so với ATM.",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Báo giá option vốn trễ khoảng 15 phút; quá 25 phút coi là cũ"
+      },
+      {
+        "id": "chain_moving",
+        "expr": "chain_stale == False",
+        "why_vi": "Forward và tổng volume đứng yên trong khi spot chạy nghĩa là chuỗi bị treo"
+      },
+      {
+        "id": "forward_vs_spot",
+        "expr": "abs(fwd_spot_gap_pct) <= 1.0",
+        "why_vi": "Forward parity lệch spot cùng thời điểm quá 1% là dữ liệu lỗi hoặc lệch giờ"
+      },
+      {
+        "id": "iv30_legs",
+        "expr": "iv30_legs_ok and iv30_width_pts <= 1.0",
+        "why_vi": "Cần đủ hai kỳ kẹp 30 ngày và spread hẹp"
+      },
+      {
+        "id": "smile_fit",
+        "expr": "rr_legs_fit_ok and fit_error_max_pts <= max_fit_error_pts",
+        "why_vi": "Smile khớp quá lỏng thì RR25/BF25 không đáng tin"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= min_hist",
+        "why_vi": "Cần ít nhất 15 phiên lưu lúc 15:45 trong 20 phiên gần nhất"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "10:00",
+      "to": "15:45",
+      "to_early_close": "12:45"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "unverified",
+    "measured": null
+  },
+  {
+    "id": "IVR_HIGH_ENTER",
+    "module": "iv_rank",
+    "name_vi": "IV Rank vào vùng cao",
+    "condition": "ivr >= hi",
+    "inputs": [
+      "ivr",
+      "iv_index",
+      "index_age_min",
+      "n_hist",
+      "ivr_range_pts"
+    ],
+    "params": {
+      "hi": 80,
+      "hi_off": 70,
+      "lo": 20,
+      "lo_off": 30,
+      "lookback": 60
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "ivr <= hi_off",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "warn",
+    "message_vi": "{ticker}: IV Rank {ivr:.0f}% vào vùng cao (từ {hi}% trở lên, {lookback} phiên), IV {iv_index:.1f}%.",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= 60",
+        "why_vi": "IV Rank cần đủ 60 phiên của cùng một nguồn IV"
+      },
+      {
+        "id": "range",
+        "expr": "ivr_range_pts >= 2.0",
+        "why_vi": "Biên cao trừ thấp dưới 2 điểm vol thì rank nhảy lung tung"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 191,
+      "n": {
+        "QQQ": 8,
+        "SPY": 6,
+        "GLD": 3
+      },
+      "per_month": {
+        "QQQ": 0.88,
+        "SPY": 0.66,
+        "GLD": 0.33
+      }
+    }
+  },
+  {
+    "id": "IVR_HIGH_EXIT",
+    "module": "iv_rank",
+    "name_vi": "IV Rank rời vùng cao",
+    "condition": "ivr <= hi_off",
+    "inputs": [
+      "ivr",
+      "iv_index",
+      "index_age_min",
+      "n_hist",
+      "ivr_range_pts"
+    ],
+    "params": {
+      "hi": 80,
+      "hi_off": 70,
+      "lo": 20,
+      "lo_off": 30,
+      "lookback": 60
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "ivr >= hi",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: IV Rank {ivr:.0f}% đã rời vùng cao (dưới {hi_off}%), IV {iv_index:.1f}%.",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= 60",
+        "why_vi": "IV Rank cần đủ 60 phiên của cùng một nguồn IV"
+      },
+      {
+        "id": "range",
+        "expr": "ivr_range_pts >= 2.0",
+        "why_vi": "Biên cao trừ thấp dưới 2 điểm vol thì rank nhảy lung tung"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 191,
+      "n": {
+        "QQQ": 8,
+        "SPY": 6,
+        "GLD": 3
+      },
+      "per_month": {
+        "QQQ": 0.88,
+        "SPY": 0.66,
+        "GLD": 0.33
+      }
+    }
+  },
+  {
+    "id": "IVR_LOW_ENTER",
+    "module": "iv_rank",
+    "name_vi": "IV Rank vào vùng thấp",
+    "condition": "ivr <= lo",
+    "inputs": [
+      "ivr",
+      "iv_index",
+      "index_age_min",
+      "n_hist",
+      "ivr_range_pts"
+    ],
+    "params": {
+      "hi": 80,
+      "hi_off": 70,
+      "lo": 20,
+      "lo_off": 30,
+      "lookback": 60
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "ivr >= lo_off",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: IV Rank {ivr:.0f}% vào vùng thấp (từ {lo}% trở xuống, {lookback} phiên), IV {iv_index:.1f}%.",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= 60",
+        "why_vi": "IV Rank cần đủ 60 phiên của cùng một nguồn IV"
+      },
+      {
+        "id": "range",
+        "expr": "ivr_range_pts >= 2.0",
+        "why_vi": "Biên cao trừ thấp dưới 2 điểm vol thì rank nhảy lung tung"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 191,
+      "n": {
+        "QQQ": 4,
+        "SPY": 8,
+        "GLD": 11
+      },
+      "per_month": {
+        "QQQ": 0.44,
+        "SPY": 0.88,
+        "GLD": 1.21
+      }
+    }
+  },
+  {
+    "id": "IVR_LOW_EXIT",
+    "module": "iv_rank",
+    "name_vi": "IV Rank rời vùng thấp",
+    "condition": "ivr >= lo_off",
+    "inputs": [
+      "ivr",
+      "iv_index",
+      "index_age_min",
+      "n_hist",
+      "ivr_range_pts"
+    ],
+    "params": {
+      "hi": 80,
+      "hi_off": 70,
+      "lo": 20,
+      "lo_off": 30,
+      "lookback": 60
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "ivr <= lo",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: IV Rank {ivr:.0f}% đã rời vùng thấp (trên {lo_off}%), IV {iv_index:.1f}%.",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= 60",
+        "why_vi": "IV Rank cần đủ 60 phiên của cùng một nguồn IV"
+      },
+      {
+        "id": "range",
+        "expr": "ivr_range_pts >= 2.0",
+        "why_vi": "Biên cao trừ thấp dưới 2 điểm vol thì rank nhảy lung tung"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 191,
+      "n": {
+        "QQQ": 3,
+        "SPY": 7,
+        "GLD": 11
+      },
+      "per_month": {
+        "QQQ": 0.33,
+        "SPY": 0.77,
+        "GLD": 1.21
+      }
+    }
+  },
+  {
+    "id": "VRP_NEG",
+    "module": "vrp",
+    "name_vi": "VRP chuyển âm",
+    "condition": "vrp <= -hy_pts",
+    "inputs": [
+      "vrp",
+      "vrp_rank60",
+      "iv_index",
+      "rv20",
+      "rv_returns",
+      "index_age_min",
+      "n_hist"
+    ],
+    "params": {
+      "hy_pts": 1.0
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "vrp >= hy_pts",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "warn",
+    "message_vi": "{ticker}: VRP chuyển âm {vrp:+.1f} điểm (IV {iv_index:.1f}%, RV 20 ngày {rv20:.1f}%).",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "rv_returns >= 20 and n_hist >= 60",
+        "why_vi": "RV cần 20 lợi suất ngày, hạng VRP cần 60 phiên VRP"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 230,
+      "n": {
+        "QQQ": 5,
+        "SPY": 4,
+        "GLD": 9
+      },
+      "per_month": {
+        "QQQ": 0.46,
+        "SPY": 0.37,
+        "GLD": 0.82
+      }
+    }
+  },
+  {
+    "id": "VRP_POS",
+    "module": "vrp",
+    "name_vi": "VRP chuyển dương",
+    "condition": "vrp >= hy_pts",
+    "inputs": [
+      "vrp",
+      "vrp_rank60",
+      "iv_index",
+      "rv20",
+      "rv_returns",
+      "index_age_min",
+      "n_hist"
+    ],
+    "params": {
+      "hy_pts": 1.0
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "vrp <= -hy_pts",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: VRP chuyển dương {vrp:+.1f} điểm (IV {iv_index:.1f}%, RV 20 ngày {rv20:.1f}%).",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "rv_returns >= 20 and n_hist >= 60",
+        "why_vi": "RV cần 20 lợi suất ngày, hạng VRP cần 60 phiên VRP"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 230,
+      "n": {
+        "QQQ": 4,
+        "SPY": 3,
+        "GLD": 8
+      },
+      "per_month": {
+        "QQQ": 0.37,
+        "SPY": 0.27,
+        "GLD": 0.73
+      }
+    }
+  },
+  {
+    "id": "VRP_RICH",
+    "module": "vrp",
+    "name_vi": "VRP cao bất thường",
+    "condition": "vrp_rank60 >= on",
+    "inputs": [
+      "vrp",
+      "vrp_rank60",
+      "iv_index",
+      "rv20",
+      "rv_returns",
+      "index_age_min",
+      "n_hist"
+    ],
+    "params": {
+      "on": 90,
+      "off": 75,
+      "lookback": 60
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "vrp_rank60 <= off",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: VRP {vrp:+.1f} điểm, hạng {vrp_rank60:.0f}% trong {lookback} phiên (gần đỉnh).",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "rv_returns >= 20 and n_hist >= 60",
+        "why_vi": "RV cần 20 lợi suất ngày, hạng VRP cần 60 phiên VRP"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 171,
+      "n": {
+        "QQQ": 3,
+        "SPY": 6,
+        "GLD": 1
+      },
+      "per_month": {
+        "QQQ": 0.37,
+        "SPY": 0.74,
+        "GLD": 0.12
+      }
+    }
+  },
+  {
+    "id": "VRP_CHEAP",
+    "module": "vrp",
+    "name_vi": "VRP thấp bất thường",
+    "condition": "vrp_rank60 <= on",
+    "inputs": [
+      "vrp",
+      "vrp_rank60",
+      "iv_index",
+      "rv20",
+      "rv_returns",
+      "index_age_min",
+      "n_hist"
+    ],
+    "params": {
+      "on": 10,
+      "off": 25,
+      "lookback": 60
+    },
+    "params_by_ticker": {},
+    "sides": null,
+    "rearm": "vrp_rank60 >= off",
+    "init": "disarmed",
+    "reset_on_session": false,
+    "cooldown_min": 0,
+    "confirm": 1,
+    "confirm_rearm": 1,
+    "once_per_session": true,
+    "severity": "info",
+    "message_vi": "{ticker}: VRP {vrp:+.1f} điểm, hạng {vrp_rank60:.0f}% trong {lookback} phiên (gần đáy).",
+    "data_quality": [
+      {
+        "id": "index_fresh",
+        "expr": "index_age_min <= 35",
+        "why_vi": "Chỉ số vol trên Yahoo trễ khoảng 15 phút và có ngày trống dữ liệu 5 phút"
+      },
+      {
+        "id": "history",
+        "expr": "rv_returns >= 20 and n_hist >= 60",
+        "why_vi": "RV cần 20 lợi suất ngày, hạng VRP cần 60 phiên VRP"
+      }
+    ],
+    "schedule": {
+      "mode": "daily",
+      "clock": "quote_time",
+      "at": "15:45",
+      "at_early_close": "12:45",
+      "grace_min": 20,
+      "fallback": "next_day_0900_with_official_close"
+    },
+    "suppresses": [],
+    "estimate": false,
+    "verification": "daily_proxy",
+    "measured": {
+      "basis_vi": "1 năm giá đóng cửa ngày, IV thay bằng chỉ số vol 30 ngày (^VXN, ^VIX, ^GVZ)",
+      "sessions": 171,
+      "n": {
+        "QQQ": 4,
+        "SPY": 5,
+        "GLD": 3
+      },
+      "per_month": {
+        "QQQ": 0.49,
+        "SPY": 0.61,
+        "GLD": 0.37
+      }
+    }
+  },
+  {
+    "id": "FLOW_PREMIUM_BURST",
+    "module": "flow_tracker",
+    "name_vi": "Premium bất thường (ước lượng)",
+    "condition": "prem_ratio >= mult and prem30 >= min_prem_usd",
+    "inputs": [
+      "prem30",
+      "prem30_med",
+      "prem_ratio",
+      "n_hist",
+      "side_vi",
+      "option_age_min",
+      "flow_bars_missing",
+      "flow_strikes"
+    ],
+    "params": {
+      "mult": 3.0,
+      "mult_rearm": 1.5,
+      "min_prem_usd": 5000000,
+      "window_min": 30,
+      "lookback": 20,
+      "min_hist": 10,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {
+      "GLD": {
+        "min_prem_usd": 500000
+      }
+    },
+    "sides": [
+      "call",
+      "put"
+    ],
+    "rearm": "prem_ratio <= mult_rearm",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 60,
+    "confirm": 2,
+    "confirm_rearm": 1,
+    "once_per_session": false,
+    "severity": "info",
+    "message_vi": "{ticker}: premium {side_vi} {window_min} phút khoảng {prem30:,.0f} USD, gấp {prem_ratio:.1f} lần mức thường thấy cùng khung giờ (ước lượng, không rõ bên mua hay bán).",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Nến option trễ khoảng 15 phút"
+      },
+      {
+        "id": "bars_present",
+        "expr": "flow_bars_missing <= 1",
+        "why_vi": "Trong cửa sổ không được thiếu quá 1 nến 5 phút"
+      },
+      {
+        "id": "contracts",
+        "expr": "flow_strikes >= 4",
+        "why_vi": "Dưới 4 strike có giao dịch thì một lệnh lớn đủ làm lệch số"
+      },
+      {
+        "id": "history",
+        "expr": "n_hist >= min_hist",
+        "why_vi": "Cần ít nhất 10 phiên cùng khung giờ, cùng nhóm DTE"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "10:00",
+      "to": "15:30",
+      "to_early_close": "12:30"
+    },
+    "suppresses": [],
+    "estimate": true,
+    "verification": "unverified",
+    "measured": null
+  },
+  {
+    "id": "FLOW_PC_SWING",
+    "module": "flow_tracker",
+    "name_vi": "P/C ratio đổi mạnh (ước lượng)",
+    "condition": "pc_swing >= ln_on and min(prem60_total, prem_before_total) >= min_prem_usd",
+    "inputs": [
+      "pc60",
+      "pc_before",
+      "pc_swing",
+      "prem60_total",
+      "prem_before_total",
+      "side_vi",
+      "option_age_min",
+      "flow_bars_missing",
+      "flow_strikes"
+    ],
+    "params": {
+      "ln_on": 0.693,
+      "ln_off": 0.336,
+      "min_prem_usd": 5000000,
+      "window_min": 60,
+      "max_option_age_min": 25
+    },
+    "params_by_ticker": {
+      "GLD": {
+        "min_prem_usd": 500000
+      }
+    },
+    "sides": [
+      "put",
+      "call"
+    ],
+    "rearm": "pc_swing <= ln_off",
+    "init": "armed",
+    "reset_on_session": true,
+    "cooldown_min": 90,
+    "confirm": 2,
+    "confirm_rearm": 1,
+    "once_per_session": false,
+    "severity": "info",
+    "message_vi": "{ticker}: P/C premium {window_min} phút là {pc60:.2f}, so với {pc_before:.2f} trước đó trong phiên; dòng tiền nghiêng về {side_vi} (ước lượng).",
+    "data_quality": [
+      {
+        "id": "option_age",
+        "expr": "0 <= option_age_min <= max_option_age_min",
+        "why_vi": "Nến option trễ khoảng 15 phút"
+      },
+      {
+        "id": "bars_present",
+        "expr": "flow_bars_missing <= 1",
+        "why_vi": "Trong cửa sổ không được thiếu quá 1 nến 5 phút"
+      },
+      {
+        "id": "contracts",
+        "expr": "flow_strikes >= 4",
+        "why_vi": "Dưới 4 strike có giao dịch thì một lệnh lớn đủ làm lệch số"
+      }
+    ],
+    "schedule": {
+      "mode": "intraday",
+      "every_min": 5,
+      "clock": "quote_time",
+      "from": "11:00",
+      "to": "15:30",
+      "to_early_close": "12:30"
+    },
+    "suppresses": [],
+    "estimate": true,
+    "verification": "unverified",
+    "measured": null
+  }
+]

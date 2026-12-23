@@ -1,0 +1,312 @@
+[
+  {
+    "id": "FLIP-1",
+    "quantity": "gamma_flip",
+    "formula": "For consecutive strikes a<b with weight>0 and G_a*G_b<0: x = a + (b-a)*|G_a|/(|G_a|+|G_b|); return x nearest S. G_K = sum over contracts at strike K of phi_i*gamma_i(S)*w_i*100*S^2*0.01 (phi=+1 call, -1 put).",
+    "params": {"w": ["OI", "OI+V", "V"], "iv_mode": ["per_contract", "otm_shared"], "pick": ["nearest_spot", "first_from_low"], "direction": ["any", "neg_to_pos"], "expiries": ["0dte", "all"]},
+    "units": "underlying price",
+    "source_url": "https://flashalpha.com/concepts/gamma-flip",
+    "stated_or_inferred": "stated",
+    "priority": 1
+  },
+  {
+    "id": "FLIP-2",
+    "quantity": "gamma_flip",
+    "formula": "F(x) = sum_i phi_i*gamma_i(x)*w_i*100*x^2*0.01 on an evenly spaced grid S*(1-band)..S*(1+band) with n points; linear interpolation at sign change; return crossing nearest S.",
+    "params": {"band_n": [[0.04, 81], [0.2, 60], [0.1, 201], [0.2, 900]], "expiries": ["all", "dte<=7", "dte<=45", "ex_next_expiry", "ex_next_monthly", "0dte"], "strike_window": ["all", 0.02, 0.05, 0.1], "iv_on_move": ["sticky_strike", "sticky_moneyness"], "T": ["T-4", "T-1", "T-6"], "w": ["OI", "OI+V"], "iv_mode": ["per_contract", "otm_shared"]},
+    "units": "underlying price",
+    "source_url": "https://perfiliev.com/blog/how-to-calculate-gamma-exposure-and-zero-gamma-level/",
+    "stated_or_inferred": "stated",
+    "priority": 2
+  },
+  {
+    "id": "FLIP-3",
+    "quantity": "gamma_flip",
+    "formula": "H(K) = sum of G_k for k<=K (gamma at S); where H changes sign between adjacent strikes a,b: x = a + (b-a)*|H_a|/(|H_a|+|H_b|); return crossing nearest S, else null.",
+    "params": {"strike_window": ["all", 0.02, 0.05, 0.1], "direction": ["low_to_high", "high_to_low"], "w": ["OI", "OI+V"], "expiries": ["0dte", "all"]},
+    "units": "underlying price",
+    "source_url": "https://massive.com/docs/rest/options/exposure/underlying",
+    "stated_or_inferred": "stated",
+    "priority": 3
+  },
+  {
+    "id": "FLIP-4",
+    "quantity": "gamma_flip",
+    "formula": "argmin_K H(K), H(K) = sum of G_k for k<=K. Yields integer strikes only, so it cannot produce 674.89 or 675.70.",
+    "params": {"expiries": ["0dte", "all"]},
+    "units": "strike",
+    "source_url": "https://menthorq.com/academy/gamma-levels/lessons/understanding-gamma-levels/",
+    "stated_or_inferred": "inferred",
+    "priority": 4
+  },
+  {
+    "id": "GWAP-1",
+    "quantity": "gwap",
+    "formula": "1-min bars b from 09:30; W_b = sum_i dV_ib*gamma_i(P_b) over calls and puts, unsigned; GWAP(t) = sum_{b<=t} P_b*W_b / sum_{b<=t} W_b.",
+    "params": {"P_b": ["typical", "close"], "expiries": ["0dte", "all"], "extra_factor": ["none", "100*P_b^2*0.01"], "bar_minutes": [1, 5]},
+    "units": "underlying price",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 1
+  },
+  {
+    "id": "GWAP-2",
+    "quantity": "gwap",
+    "formula": "Per snapshot: GWAP(t) = sum_K K*M_K / sum_K M_K, with M_K = C_K + P_K (call plus put dollar gamma at strike K).",
+    "params": {"M_K": ["C_K+P_K", "|G_K|"], "w": ["OI", "V", "OI+V"], "expiries": ["0dte", "all"], "strike_window": ["all", 0.02, 0.05]},
+    "units": "underlying price",
+    "source_url": "https://gammasonar.com/learn/how-to-read-gex-chart.html",
+    "stated_or_inferred": "stated",
+    "priority": 2
+  },
+  {
+    "id": "GWAP-3",
+    "quantity": "gwap",
+    "formula": "GWAP(t) = sum_{b<=t} sum_i K_i*dV_ib*gamma_i(P_b) / sum_{b<=t} sum_i dV_ib*gamma_i(P_b).",
+    "params": {"expiries": ["0dte", "all"], "bar_minutes": [1, 5]},
+    "units": "underlying price",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 2
+  },
+  {
+    "id": "GWAP-4",
+    "quantity": "gwap",
+    "formula": "W_b = |sum_i phi_i*gamma_i(P_b)*OI_i*100*P_b^2*0.01|; GWAP(t) = sum_{b<=t} P_b*W_b / sum_{b<=t} W_b.",
+    "params": {"expiries": ["0dte", "all"]},
+    "units": "underlying price",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 4
+  },
+  {
+    "id": "GWAP-5",
+    "quantity": "gwap",
+    "formula": "Exponentially decayed average of price: sum_{j=0..N-1} g^j*P_{t-j} / sum_{j=0..N-1} g^j. No option data.",
+    "params": {"g": [0.92], "N": [14]},
+    "units": "underlying price",
+    "source_url": "https://vn.tradingview.com/script/9yVhO03o-GWAP-Gamma-Weighted-Average-Price",
+    "stated_or_inferred": "stated",
+    "priority": 5
+  },
+  {
+    "id": "WALL-1",
+    "quantity": "walls",
+    "formula": "Rank strikes by net G_K: resistance levels 1..3 = three largest positive; support levels 1..3 = three most negative.",
+    "params": {"side_rule": ["none", "call_K>=S_put_K<=S"], "strike_window": ["all", 0.1, 0.15], "w": ["OI", "OI+V"], "expiries": ["0dte", "all"], "skip_adjacent_to_level1": [false, true]},
+    "units": "strike",
+    "source_url": "https://menthorq.com/academy/gamma-levels/lessons/understanding-gamma-levels/",
+    "stated_or_inferred": "stated",
+    "priority": 1
+  },
+  {
+    "id": "WALL-2",
+    "quantity": "walls",
+    "formula": "Resistance ranked by call-only C_K, support ranked by put-only P_K (three largest each).",
+    "params": {"side_rule": ["call_K>=S_put_K<=S", "none"], "w": ["OI", "OI+V"], "expiries": ["0dte", "all"]},
+    "units": "strike",
+    "source_url": "https://massive.com/docs/rest/options/exposure/underlying",
+    "stated_or_inferred": "stated",
+    "priority": 2
+  },
+  {
+    "id": "WALL-3",
+    "quantity": "walls",
+    "formula": "Rank strikes by total call OI (resistance) and total put OI (support), no gamma.",
+    "params": {"side_rule": ["call_K>=S_put_K<=S", "none"], "expiries": ["all"], "use_for": ["levels_2_3", "all_levels"]},
+    "units": "strike",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 3
+  },
+  {
+    "id": "GW-1",
+    "quantity": "gamma_wall",
+    "formula": "argmax_K |G_K|",
+    "params": {"w": ["OI", "OI+V"], "expiries": ["0dte", "all"]},
+    "units": "strike",
+    "source_url": "https://api.unusualwhales.com/docs/operations/PublicApi.TickerController.gex_levels",
+    "stated_or_inferred": "stated",
+    "priority": 1
+  },
+  {
+    "id": "GW-2",
+    "quantity": "gamma_wall",
+    "formula": "argmax_K (C_K + P_K)",
+    "params": {"w": ["OI", "OI+V"], "expiries": ["0dte", "all"]},
+    "units": "strike",
+    "source_url": "https://github.com/itsfabtrading/Gex-Multi",
+    "stated_or_inferred": "stated",
+    "priority": 1
+  },
+  {
+    "id": "GW-3",
+    "quantity": "gamma_wall",
+    "formula": "argmax_K G_K (positive side only). Contradicts the 0DTE value 674.",
+    "params": {"expiries": ["0dte", "all"]},
+    "units": "strike",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 4
+  },
+  {
+    "id": "DB-1",
+    "quantity": "dealer_balance",
+    "formula": "positive = sum_K C_K; negative = -sum_K P_K.",
+    "params": {"w": ["OI", "OI+V"], "expiries": ["all", "0dte"], "unit": ["usd_per_1pct", "usd_per_1usd", "usd_no_0.01", "shares_per_1usd"]},
+    "units": "USD per 1% move (try first)",
+    "source_url": "https://massive.com/docs/rest/options/exposure/underlying",
+    "stated_or_inferred": "stated",
+    "priority": 1
+  },
+  {
+    "id": "DB-2",
+    "quantity": "dealer_balance",
+    "formula": "positive = sum of G_K where G_K>0; negative = sum of G_K where G_K<0.",
+    "params": {"w": ["OI", "OI+V"], "expiries": ["all", "0dte"], "unit": ["usd_per_1pct", "usd_per_1usd"]},
+    "units": "USD per 1% move (try first)",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 1
+  },
+  {
+    "id": "DB-3",
+    "quantity": "dealer_balance",
+    "formula": "DEX_i = delta_i*w_i*100*S with put delta negative; positive = sum over calls; negative = sum over puts.",
+    "params": {"w": ["OI", "OI+V"], "expiries": ["all", "0dte"]},
+    "units": "USD delta notional",
+    "source_url": "https://massive.com/docs/rest/options/exposure/underlying",
+    "stated_or_inferred": "inferred",
+    "priority": 3
+  },
+  {
+    "id": "DB-4",
+    "quantity": "dealer_balance",
+    "formula": "N_e = net GEX of expiry e; positive = sum of N_e>0; negative = sum of N_e<0.",
+    "params": {"w": ["OI", "OI+V"]},
+    "units": "USD per 1% move",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 4
+  },
+  {
+    "id": "T-1",
+    "quantity": "t_0dte",
+    "formula": "T = minutes from now to end_time ET on expiry day / 525600.",
+    "params": {"end_time": ["17:30", "17:00", "17:45"], "diagnostic": "E_implied(t) = t + (IV_calendar1600(t)/IV_quantdecay(t))^2 * (16:00 - t)"},
+    "units": "years",
+    "source_url": "https://www.finra.org/rules-guidance/notices/information-notice-20261116",
+    "stated_or_inferred": "inferred",
+    "priority": 1
+  },
+  {
+    "id": "T-2",
+    "quantity": "t_0dte",
+    "formula": "T = minutes from now to 16:00 ET / (252*1440).",
+    "params": {"end_time": ["16:00", "16:15"]},
+    "units": "years",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 2
+  },
+  {
+    "id": "T-3",
+    "quantity": "t_0dte",
+    "formula": "T = minutes from now to 16:15 ET / 525600.",
+    "params": {},
+    "units": "years",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 4
+  },
+  {
+    "id": "T-4",
+    "quantity": "t_0dte",
+    "formula": "T = minutes from now to 16:00 ET / 525600 (current baseline).",
+    "params": {"floor_minutes": [5]},
+    "units": "years",
+    "source_url": "https://cdn.cboe.com/resources/indices/Cboe_Volatility_Index_Mathematics_Methodology.pdf",
+    "stated_or_inferred": "stated",
+    "priority": 3
+  },
+  {
+    "id": "T-5",
+    "quantity": "t_0dte",
+    "formula": "T = regular-session minutes until 16:00 ET / (252*405); VIX1D holds the last value below 60 minutes. Gives about 12% IV: does not fit.",
+    "params": {},
+    "units": "years",
+    "source_url": "https://cdn.cboe.com/resources/indices/governance/Volatility_Index_Methodology_Cboe_1-Day_Volatility_Index.pdf",
+    "stated_or_inferred": "stated",
+    "priority": 5
+  },
+  {
+    "id": "T-6",
+    "quantity": "t_0dte",
+    "formula": "T = max(business days to expiry, 1)/262. Does not fit for IV; still worth trying for gamma inside FLIP-2.",
+    "params": {},
+    "units": "years",
+    "source_url": "https://perfiliev.com/blog/how-to-calculate-gamma-exposure-and-zero-gamma-level/",
+    "stated_or_inferred": "stated",
+    "priority": 5
+  },
+  {
+    "id": "T-7",
+    "quantity": "t_0dte",
+    "formula": "Overnight = 0.30 day, regular session = 0.70 day spread evenly (simplification of the U-shaped profile); T = remaining day fraction / 365. Does not fit.",
+    "params": {},
+    "units": "years",
+    "source_url": "https://moontowermeta.com/pricing-0dtes/",
+    "stated_or_inferred": "inferred",
+    "priority": 5
+  },
+  {
+    "id": "IV-1",
+    "quantity": "iv_0dte_method",
+    "formula": "Solve ATM IV separately for call, put and their mean, using spot and using put-call-parity forward; at nearest strike and interpolated at spot. About 7 vol points per 1 point of spot-forward mismatch at 10:18 for a one-sided IV.",
+    "params": {"side": ["call", "put", "mean"], "underlying": ["spot", "parity_forward"], "strike": ["nearest", "interpolate_at_spot"]},
+    "units": "annualised volatility",
+    "source_url": null,
+    "stated_or_inferred": "inferred",
+    "priority": 2
+  },
+  {
+    "id": "OI-0",
+    "quantity": "oi_adjustment",
+    "formula": "w_i = OI_i",
+    "params": {},
+    "units": "contracts",
+    "source_url": "https://massive.com/docs/rest/options/exposure/underlying",
+    "stated_or_inferred": "stated",
+    "priority": 1
+  },
+  {
+    "id": "OI-1",
+    "quantity": "oi_adjustment",
+    "formula": "w_i = OI_i + V_i (volume traded today up to t)",
+    "params": {},
+    "units": "contracts",
+    "source_url": "https://github.com/simonro/Edge-GEX-Lab",
+    "stated_or_inferred": "stated",
+    "priority": 2
+  },
+  {
+    "id": "OI-2",
+    "quantity": "oi_adjustment",
+    "formula": "w_i = max(0, OI_i + 0.43 * sum_trades size*s), s = +1 buy, -1 sell, 0 mid",
+    "params": {"confidence": [0.43]},
+    "units": "contracts",
+    "source_url": "https://flashalpha.com/articles/effective-open-interest-methodology-live-gex-from-flow",
+    "stated_or_inferred": "stated",
+    "priority": 3
+  },
+  {
+    "id": "OI-3",
+    "quantity": "oi_adjustment",
+    "formula": "signed dealer position_i = V_bid_i - V_ask_i for calls and puts alike; replaces both OI and the call-positive/put-negative sign.",
+    "params": {},
+    "units": "contracts, signed",
+    "source_url": "https://api.unusualwhales.com/docs/operations/PublicApi.TickerController.spot_exposures_by_strike",
+    "stated_or_inferred": "stated",
+    "priority": 3
+  }
+]

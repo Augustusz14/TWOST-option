@@ -1,0 +1,20 @@
+# Key trtrade1: không bao giờ đưa lên
+.env
+.env.*
+!.env.example
+
+# Số liệu tải về từ trtrade1 và số đọc từ Quantdecay: chỉ giữ trên máy
+data/*
+!data/ours/
+data/ours/*
+!data/ours/vol-thu/
+!data/ours/gwap-thu/
+!data/ours/atas/
+data/ours/**/*.gz
+data/ours/**/*.pkl
+data/ours/**/*.npy
+
+__pycache__/
+*.pyc
+.claude/*
+!.claude/launch.json
