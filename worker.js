@@ -2,7 +2,7 @@
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", HOME = "/home/pyodide/option";
 const RANK = [["/api/bars", 0], ["/api/gex/exposure", 1], ["/api/gex/heat", 2]];
 const jobs = [];
-let py, desk, busy = false, turn = 0, ticker = "QQQ", saving = 0;
+let py, desk, busy = false, turn = 0, saving = 0;
 
 const tell = (text) => postMessage({ text });
 // Gọi đồng bộ được vì đây là worker, trang không bị đứng.
@@ -15,6 +15,9 @@ function send(url, key) {
   return [x.status, x.responseText];
 }
 const sync = (load) => new Promise((ok) => py.FS.syncfs(load, (e) => { if (e) console.warn(e); ok(); }));
+
+// Lưu các phiên cũ vừa tải, cách nhau ít nhất `gap` mili giây.
+async function save(gap) { if (Date.now() - saving > gap) { await sync(false); saving = Date.now(); } }
 
 async function boot(root) {
   tell("Đang tải bộ tính, lần đầu khoảng 15 MB…");
@@ -46,10 +49,12 @@ async function pump() {
       if (out == null) j.turn = ++turn;
       else { jobs.splice(jobs.indexOf(j), 1); postMessage({ id: j.id, out }); }
     } else if (!desk.idle()) break;
+    await save(30000);
     await new Promise((r) => setTimeout(r)); // nhận yêu cầu mới giữa hai nhịp
   }
+  await save(5000);
   busy = false;
-  if (Date.now() - saving > 60000) { saving = Date.now(); sync(false); }
+  if (jobs.length) pump(); // yêu cầu tới trong lúc lưu
 }
 
 let ready;
@@ -62,10 +67,6 @@ onmessage = async ({ data }) => {
     } catch (e) { console.error(e); ready = null; postMessage({ login: `Không mở được bộ tính: ${e.message}` }); }
     return;
   }
-  ticker = /[?&]ticker=([A-Z]+)/.exec(data.url)?.[1] || ticker;
   jobs.push({ id: data.id, url: data.url, turn: ++turn, rank: RANK.find(([p]) => data.url.startsWith(p))?.[1] ?? 3 });
   pump();
 };
-const rules = () => { if (desk) { desk.beat(ticker); pump(); } };
-setTimeout(rules, 60000);
-setInterval(rules, 300000);
