@@ -1,8 +1,11 @@
 """Kiểm phép tính của bộ đối chiếu (tools/parity). Không gọi mạng."""
+import json
+import math
 import unittest
 
 import numpy as np
 
+from server import gex
 from tools.parity import cumulative as C
 from tools.parity import model as M
 
@@ -59,6 +62,35 @@ class Cumulative(unittest.TestCase):
     def test_ranked_skips_neighbours(self):
         k = np.array([672.0, 673.0, 674.0, 675.0])
         self.assertEqual(C.ranked(k, np.array([3.0, 8.0, 9.0, 7.0])), [674.0, 672.0, None])
+
+
+GRIDS = sorted((M.ROOT / "data/quantdecay/grid").glob("QQQ-*-1m-gex.json"))
+
+
+@unittest.skipUnless(GRIDS, "cần lưới 1m đọc từ mẫu (data/ không lên git)")
+class FormulaOnSampleCells(unittest.TestCase):
+    def test_levels_from_sample_cells_match_the_sample(self):
+        """Ô của chính mẫu đi qua đúng các hàm Heat Tracker đang chạy thì mỗi mức phải trùng mẫu trên 95% số phút."""
+        ok, n = np.zeros(3), 0
+        for p in GRIDS:
+            o, day = json.loads(p.read_text(encoding="utf-8")), p.name[4:14]
+            if day not in M.days():
+                continue
+            ks, q, hold, raw = np.array(o["strikes"], float), M.theirs(day), [], []
+            total = np.cumsum(np.array([[v or 0 for v in r] for r in o["gex"]], float), axis=0)
+            for t, row in zip(o["times"], total):
+                want = q.get(t) or {}
+                if not row.any() or want.get("cr") is None or not want.get("price"):
+                    continue
+                s = want["price"]  # giá đầu phút, như giá tool dùng; giá đóng của nến lệch tới 1,9 USD
+                up, dn, _ = gex.heat_levels(ks, row, s)
+                raw.append(gex.follow_turn(gex.turns(ks, row), s, hold, gex.HEAT_FLIP_HOLD))
+                f, g = gex.heat_flip(raw, s), want["flip"]
+                ok += [up[0] == want["cr"], dn[0] == want["ps"], math.isnan(f) if g is None else abs(f - g) <= M.FLIP_TOL]
+                n += 1
+        self.assertGreater(n, 380)
+        for name, share in zip(("CR", "PS", "flip"), ok / n):
+            self.assertGreater(share, 0.95, name)
 
 
 if __name__ == "__main__":

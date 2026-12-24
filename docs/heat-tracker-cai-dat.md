@@ -135,12 +135,35 @@ mẫu để nó đúng trên đường của mình và đè lên nhãn mờ.
 
 ## 6. Vì sao số trên màn hình chưa đạt 95%
 
-Phép tính sau ô đã khớp. Chỗ lệch là **giá trị từng ô**. 10 phiên QQQ, từng phút, khung 1m, tính từ trtrade1:
+**Công thức của Heat Tracker và Exposure đã qua 95%, số đưa vào thì chưa.** Đo riêng hai thứ (25/12/2026).
 
-| | CR | PS | Flip | Wall 2, 3 |
-|---|---|---|---|---|
-| Khớp với Quantdecay | 69,7% | 71,7% | 49,7%, đo trước khi có quy tắc giữ (mục 5) | 27 đến 49% |
-| Kết luận | chưa đạt | chưa đạt | chưa đạt | chưa đạt |
+Công thức: đưa ô (hoặc số từng strike) của chính mẫu vào đúng hàm server đang chạy, rồi so với mức mẫu hiện. Không dùng số trtrade1 nào ngoài giá. Flip tính là trùng khi lệch không quá 0,06.
+
+| Công thức, chạy trên số của mẫu | n | CR | PS | Flip | Wall |
+|---|---|---|---|---|---|
+| Heat Tracker, QQQ khung 1m, 10 phiên 08 đến 21/12 | 3.890 phút | 97,6% | 99,4% | 97,0% | chưa đo |
+| Exposure, QQQ và SPY | 602 lượt đọc | 98,9% | 98,5% | 98,5% | 99,0% |
+| EOD levels 0DTE, QQQ cuối phiên | 10 phiên | 9/9 | 9/9 | 10/10 | 8/8 |
+| EOD levels mọi kỳ, QQQ cuối phiên | 10 phiên | 6/7 | 5/6 | 10/10 | 2/3 |
+
+- Exposure và EOD: bảng đọc chỉ có strike quanh giá, nên mức nào của mẫu nằm ngoài bảng thì không chấm được và không tính vào phần trăm (Exposure: CR 58, PS 143,
+  wall 193 lượt). Riêng Exposure QQQ mọi kỳ còn 28/30, 19/20, 33/33, 16/17. EOD mọi kỳ còn quá ít lượt để kết luận; chỗ trượt là 14/12, hai strike bằng nhau. Phần lớn chỗ trượt là hai strike gần bằng nhau sau khi mẫu làm tròn.
+- Heat Tracker từng phiên: thấp nhất là 17/12 CR 83,5%, 11/12 flip 92,8%, 16/12 flip 94,3%. Lưới đọc từ mẫu bị trống cột 09:30; riêng 17/12, bù một hằng số cho cột đó
+  thì số phút sai từ 64 còn 11. Hằng số chọn khi đã biết đáp án, nên đây là lời giải thích hợp lý chứ chưa phải bằng chứng.
+
+Số từ trtrade1, QQQ khung 1m, bật ước lượng, đúng quy tắc đang chạy:
+
+| Phiên | CR | PS | Flip | | Phiên | CR | PS | Flip |
+|---|---|---|---|---|---|---|---|---|
+| 08/12 | 85 | 68 | 73 | | 17/12 | 28 | 39 | 80 |
+| 09/12 | 100 | 13 | 79 | | 18/12 | 97 | 86 | 88 |
+| 10/12 | 100 | 100 | 92 | | 21/12 | 73 | 100 | 93 |
+| 11/12 | 81 | 100 | 59 | | 22/12 | 91 | 81 | 61 |
+| 14/12 | 100 | 99 | 91 | | 23/12 | 81 | 100 | 73 |
+| 15/12 | 47 | 100 | 80 | | 24/12 | 59 | 100 | 77 |
+| 16/12 | 46 | 100 | 57 | | **Trung bình** | **76** | **84** | **77** |
+
+Cả ba mức cùng trên 80% chỉ có ở 3 trên 13 phiên: 10, 14 và 18/12. Các con số 77, 84, 78% ghi ở chỗ khác tính 24/12 tới 12:05; bảng này tính tới 12:36.
 
 Đã biết:
 
