@@ -1,6 +1,10 @@
 // Trang chart: nến, các indicator trên chart, công cụ vẽ, replay và các khung bên phải. Kèm trang Triggers.
 import { C, h, nf, pct, strike, scope, short, cash, clock, dayOf, dateKey, day, icon, pick, actions, closeMenus } from "./kit.js";
-import { withEst, drawIndicator, levelsOf, drawLevels, drawExposure, drawEod, drawOi, drawRange, cellAt, greekMarks, reason, fadeBar, COLORS, HEAT, EXPO, inkOn } from "./indicator.js";
+import { COLORS, inkOn, reason, drawLevels, fadeBar } from "./indicators/shared.js";
+import { HEAT, withEst, drawIndicator, levelsOf, cellAt } from "./indicators/heat-tracker.js";
+import { EXPO, greekMarks, expoLevels, drawExposure } from "./indicators/exposure.js";
+import { EOD, drawEod } from "./indicators/eod-levels.js";
+import { drawOi, drawRange } from "./indicator.js";
 import { openSettings, loadSettings, saveSettings, drawnOn, METRICS } from "./settings.js";
 import { levelTiles } from "./exposure.js";
 
@@ -13,7 +17,7 @@ const ABOUT = {
   range: "Band of one session's expected move around the 09:30 price, from the front expiry's at-the-money IV at the previous close. It stays put all day.",
   heat: "Net greek per strike under the candles, all expiries, one column per bar, with walls, gamma flip and GWAP.",
   eod: "Levels from the last close: call resistance, put support, gamma flip and wall, all expiries and 0DTE.",
-  expo: "Net exposure per strike as bars along the right edge of the chart.",
+  expo: "Net exposure per strike as bars along the right edge of the chart, with its call resistance, put support, flip and wall.",
   openi: "Call and put open interest per strike, worked out from the source's greeks (a few percent off).",
   oi: "Open interest per strike with the implied-vol curve.",
   skew: "Implied vol per strike as a curve.",
@@ -38,7 +42,7 @@ const rth = (t) => { const c = clock(t); return c >= "09:30" && c < "16:00"; };
 const extended = (t) => { const c = clock(t); return c < "09:30" || c >= "16:15"; };
 
 export function charts(app) {
-  const st = { iv: "5m", eth: true, type: "candles", on: { heat: true, expo: true, eod: true, oi: true }, list: ["heat", "expo", "eod", "oi"], set: { heat: loadSettings("heat"), expo: loadSettings("expo") }, tool: "cross", magnet: false, hide: false, side: true, frames: 2, slots: ["expo", "trig", "levels"], open: true, replay: null };
+  const st = { iv: "5m", eth: true, type: "candles", on: { heat: true, expo: true, eod: true, oi: true }, list: ["heat", "expo", "eod", "oi"], set: { heat: loadSettings("heat"), expo: loadSettings("expo"), eod: loadSettings("eod") }, tool: "cross", magnet: false, hide: false, side: true, frames: 2, slots: ["expo", "trig", "levels"], open: true, replay: null };
   const v = { bw: 7, off: 5, lo: null, hi: null }; // off: số nến trống bên phải; lo/hi: khung giá tự chọn, null là tự co
   const D = { bars: [], step: 300 };
   let marks = [], redo = [], draft = null, mouse = null, drag = null, frame = 0, bars = [], err = "", wall = [];
@@ -47,7 +51,7 @@ export function charts(app) {
   const tip = h("div", { class: "tip", hidden: true, role: "tooltip" });
   zone.append(ohlc, key, tip);
   // Giá trị đã Ok: chú giải lấy flip, CR/PS từ đây (mẫu: tắt Flip thì chữ flip trong chú giải chỉ đổi sau Ok).
-  st.saved = { heat: { ...st.set.heat }, expo: { ...st.set.expo } };
+  st.saved = { heat: { ...st.set.heat }, expo: { ...st.set.expo }, eod: { ...st.set.eod } };
 
   // ---------- Dữ liệu ----------
   const intraday = () => D.step < 86400, wide = () => st.eth && !D.only; // wide: đang hiện nến ngoài giờ
@@ -69,12 +73,13 @@ export function charts(app) {
     heat: () => (HEAT_MIN[st.iv] ? `/api/gex/heat?ticker=${app.ticker}&scope=all&mode=live&greek=${st.set.heat.greek}&minutes=${HEAT_MIN[st.iv]}` : null),
     // Kỳ hạn đã lưu mà mã này không có (đã đáo hạn, hoặc đổi mã) thì lấy tất cả kỳ. session: ngày phiên, trống là mới nhất.
     expo: () => { const S = st.set.expo, x = S.exp, ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x); return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${S.session ? `&session=${S.session}` : ""}`; },
+    eod: () => `/api/gex/eod?ticker=${app.ticker}&greek=${st.set.eod.greek}`,
   };
   const loadBars = async () => { const t = app.ticker, i = st.iv; try { const d = await app.api(`/api/bars?ticker=${t}&interval=${i}`); if (t !== app.ticker || i !== st.iv) return; D.bars = d.rows; D.step = d.step; err = ""; const only = D.only = intraday() && d.rows.length > 0 && !d.rows.some((x) => extended(x[0])); eth.disabled = only; press(eth, wide()); eth.title = only ? d.source_note || "The source has regular-hours bars only" : "Extended hours"; sift(); } catch (e) { err = e.message; } ask(); };
   const load = () => {
     const t = app.ticker;
     loadBars();
-    get("heat", URL.heat()); get("expo", URL.expo());
+    get("heat", URL.heat()); get("expo", URL.expo()); get("eod", URL.eod());
     // Thẻ Gamma regime lấy lưới GEX 5 phút riêng, để không phụ thuộc khung và greek của Heat Tracker (Heat Tracker tắt ở 4h, D).
     // Cùng địa chỉ với Heat Tracker ở khung 5m, nên khung mặc định chỉ gọi một lần.
     get("gex", `/api/gex/heat?ticker=${t}&scope=all&mode=live&greek=gex&minutes=5`);
@@ -145,14 +150,22 @@ export function charts(app) {
 
     const view = { ...b, xOf, yOf, barWidth: v.bw }, on = st.on, hd = heatNow(), axis = [], HS = st.set.heat, XS = st.set.expo;
     const heatOn = on.heat && hd && drawnOn(HS, st.iv), expoOn = on.expo && D.expo && st.replay == null && drawnOn(XS, st.iv);
-    if (on.eod && D.lay) drawEod(g, D.lay.eod, view, { busy: heatOn ? levelsOf(hd, {}, HS).map((l) => ({ y: yOf(l.price), visible: true })) : [] });
+    const ES = st.set.eod, eodOn = on.eod && D.eod?.ticker === app.ticker && D.eod.greek === ES.greek && drawnOn(ES, st.iv);
+    if (eodOn) drawEod(g, D.eod, view, { style: ES, part: "lines" });
     let lv = [];
     // Khung ngày trở lên chỉ còn các mức: lưới, flip và GWAP là số trong phiên
     if (heatOn) lv = drawIndicator(g, hd, view, { on: intraday() ? {} : { heat: false, flip: false, gwap: false }, style: HS });
-    if (D.lay) { if (on.oi) drawOi(g, D.lay.oi, view); if (on.openi) drawOi(g, D.lay.oi, view, { iv: false }); if (on.skew) drawOi(g, D.lay.oi, view, { bars: false }); }
+    const gap = expoOn ? (+XS.width || EXPO.width) + 10 : 0; // OI, IV đứng bên trái thanh Exposure khi cả hai cùng bật
+    if (D.lay) { if (on.oi) drawOi(g, D.lay.oi, view, { gap }); if (on.openi) drawOi(g, D.lay.oi, view, { iv: false, gap }); if (on.skew) drawOi(g, D.lay.oi, view, { bars: false, gap }); }
     if (on.range && D.snap?.expected_range && intraday()) { const s = session(); if (s) drawRange(g, D.snap.expected_range, view, s[0], s[1]); }
+    const eodAt = eodOn ? drawEod(g, D.eod, view, { style: ES, part: "labels", busy: [...(heatOn ? levelsOf(hd, {}, HS) : []).map((l) => ({ y: yOf(l.price) })), ...(expoOn ? expoLevels(D.expo, XS) : []).map((l) => ({ y: yOf(l.price) })).filter((l) => l.y < view.top || l.y > view.bottom)] }) : [];
+    if (ES.scale) axis.push(...eodAt.filter((l) => !(HS.scale && lv.some((q) => q.tag && nf(q.value) === nf(l.value))))); // trùng giá với nhãn Heat Tracker thì không lặp
     candles(g, a, z, b);
-    if (expoOn) { const x = drawExposure(g, D.expo, view, { style: XS }); if (XS.scale) axis.push(...x); }
+    if (expoOn) {
+      const x = drawExposure(g, D.expo, view, { style: XS, avoid: { right: key.offsetLeft + key.offsetWidth, bottom: key.offsetTop + key.offsetHeight } }), had = new Set((HS.scale ? lv.filter((l) => l.tag) : []).map((l) => nf(l.value)));
+      if (XS.scale) axis.push(...x.filter((l) => !had.has(nf(l.value)))); // trùng giá với nhãn Heat Tracker thì không lặp ô trên trục
+      lv = Object.assign([...lv, ...x.filter((l) => l.name && !l.visible).map((l) => ({ ...l, tag: false }))], { dots: lv.dots, paths: lv.paths });
+    }
     drawLevels(g, lv, view);
     if (!st.hide) for (const m of [...marks, draft].filter(Boolean)) shape(g, m, b);
 
@@ -245,7 +258,7 @@ export function charts(app) {
   const tx = (t) => ({ t });
   const miss = (name) => [tx(fault[name] ? "error: " + fault[name] : "…")]; // đang tải, hoặc lý do nguồn báo
   function info(id) {
-    const e = D.lay?.eod, o = D.lay?.oi;
+    const o = D.lay?.oi;
     // Mẫu: "Heat Tracker | grid 120×78 | live 6.985 (75%) | CR 677 | PS 674 | flip 676.08"; không có GWAP, không theo con trỏ.
     // Tắt "Values in status line" thì chỉ còn tên, ngay lập tức. Số sau "live" chưa giải được nghĩa nên để trống.
     if (id === "heat") {
@@ -278,13 +291,22 @@ export function charts(app) {
       if (S.session && d.session !== S.session) return [[g], tx(fault.expo ? `error: ${fault.expo} (showing ${d.session || "latest"})` : `loading session ${S.session}…`)];
       if (fault.expo) return [[g], tx(`error: ${fault.expo}`)];
       const x = d.exp && d.exp !== "all" ? `${d.exp} · ${d.expiries.find((q) => q.exp === d.exp)?.dte ?? "?"}DTE` : scope(d);
-      return [[g], ...(S.session ? ["session", [S.session]] : []), tx(x), "peak", [strike(d.peak ?? d.levels.gamma_wall), K.pos], "flip", [n2(greekMarks(d).flip), K.cFlip, greekMarks(d).flip == null ? d.flip_note || null : null]];
+      return [[g], ...(S.session ? ["session", [S.session]] : []), tx(x), "peak", [strike(d.peak ?? d.levels.gamma_wall), K.pos], "flip", [n2(greekMarks(d).flip), K.cFlip, greekMarks(d).flip == null ? d.flip_note || null : null],
+        ...(S.levels ? ["CR", [strike(greekMarks(d).cr), K.pos], "PS", [strike(greekMarks(d).ps), K.neg], "wall", [strike(greekMarks(d).wall), K.cWall]] : [])];
     }
     const m = D.snap?.expected_range;
     if (id === "range") return m ? ["±", [nf(m.move)], [`${nf(m.lower)} / ${nf(m.upper)}`], "open", [nf(m.ref)]] : miss("snap");
     if (id === "openi") return o ? ["C", [short(o.call, false, ""), COLORS.pos], "P", [short(o.put, false, ""), COLORS.neg], "most at", [strike(o.most_at)]] : miss("lay");
     if (id === "skew") return o ? ["ATM IV", [pct(o.atm_iv)]] : miss("lay");
-    if (id === "eod") return e ? ["CR", [n2(e.call_resistance), COLORS.orange], "PS", [n2(e.put_support), COLORS.green], "GW", [n2(e.gamma_wall), COLORS.red], "CR 0DTE", [n2(e.zero.call_resistance), COLORS.orange]] : miss("lay");
+    // Mẫu: "EOD levels CR 680.00 PS 630.00 GW 680.00 CR 0DTE 680.00", đứng yên cả phiên. Mức nguồn không có thì ghi "–", lý do ở chú thích.
+    if (id === "eod") {
+      const e = D.eod, S = st.set.eod, K = st.saved.eod;
+      if (!S.status) return [];
+      if (!e || e.greek !== S.greek || e.ticker !== app.ticker) return miss("eod");
+      if (!drawnOn(S, st.iv)) return [tx(`not drawn on ${st.iv}`)];
+      return [...(S.greek === "gex" ? [] : [[METRIC[S.greek]]]), "CR", [n2(e.call_resistance), K.cCall, e.lack], "PS", [n2(e.put_support), K.cPut, e.lack], S.greek === "gex" ? "GW" : "wall", [n2(e.gamma_wall), K.cWall, e.lack],
+        ...(S.zero ? ["CR 0DTE", [n2(e.zero.call_resistance), K.cCall]] : []), ...(fault.eod ? [tx(`· not refreshed: ${fault.eod}`)] : [])];
+    }
     return o ? ["C", [short(o.call, false, ""), COLORS.pos], "P", [short(o.put, false, ""), COLORS.neg], "most at", [strike(o.most_at)], "IV", [pct(o.atm_iv)]] : miss("lay");
   }
   // Chỉ chạm DOM khi chữ đổi, nên rê chuột không làm chú giải nháy hay mất focus.
@@ -300,7 +322,8 @@ export function charts(app) {
     }
     const x = D.expo, y = D.lay;
     // OI là số suy ngược, nên các dòng dùng nó ghi nguồn và lưu ý của server.
-    if (y) for (const id of ["eod", "openi", "oi", "skew"]) if (vals[id]?.isConnected) vals[id].parentNode.title = `Source: ${y.source}${y.source_note ? ` (${y.source_note})` : ""}. Expiry ${y.exp}, quotes ${y.option_time?.slice(0, 16).replace("T", " ") || "–"} ET.`;
+    if (y) for (const id of ["openi", "oi", "skew"]) if (vals[id]?.isConnected) vals[id].parentNode.title = `Source: ${y.source}${y.source_note ? ` (${y.source_note})` : ""}. Expiry ${y.exp}, quotes ${y.option_time?.slice(0, 16).replace("T", " ") || "–"} ET.`;
+    if (D.eod && vals.eod?.isConnected) vals.eod.parentNode.title = `Close of ${D.eod.date}: ${n2(D.eod.close)}. Source: ${D.eod.source} (${D.eod.source_note}).${D.eod.lack ? ` ${D.eod.lack}.` : ""}`;
     // Dòng Heat Tracker không có chú thích khi rê chuột (như mẫu); nguồn và giờ số liệu nằm ở ô trạng thái trên cùng.
     const m = D.snap?.expected_range;
     if (vals.range?.isConnected && m) vals.range.parentNode.title = `${m.iv_note}. Centre: price at ${m.ref_time} ET.`;
@@ -331,7 +354,7 @@ export function charts(app) {
   const flip = (id) => { st.on[id] = !st.on[id]; if (st.on[id] && !st.list.includes(id)) st.list.push(id); legend(); ask(); };
   // Menu Indicators: chưa có trên chart thì thêm vào cuối chú giải, có rồi thì gỡ
   const toggle = (id) => (st.list.includes(id) ? remove(id, false) : flip(id));
-  const BASE = { heat: HEAT, expo: EXPO };
+  const BASE = { heat: HEAT, expo: EXPO, eod: EOD };
   // Đổi cài đặt: greek hoặc kỳ hạn khác thì tải lại lớp đó.
   const use = (id, S) => { const was = st.set[id]; st.set[id] = S; if (S.greek !== was.greek || S.exp !== was.exp || S.session !== was.session) get(id, URL[id]()); legend(); ask(); };
   const reset = (id) => { use(id, { ...BASE[id] }); st.saved[id] = { ...st.set[id] }; saveSettings(id, st.set[id]); };
@@ -496,7 +519,7 @@ export function charts(app) {
   ro.observe(zone);
   const second = setInterval(() => { if (!document.hidden && intraday()) ask(); }, 1000), quick = setInterval(() => { if (!document.hidden) loadBars(); }, 20000);
   app.tick = load;
-  app.onTicker = () => { stopReplay(); Object.assign(D, { bars: [], heat: null, gex: null, expo: null, lay: null, trig: null, snap: null }); for (const k in fault) fault[k] = ""; bars = []; marks = []; redo = []; home(); build(); legend(); load(); };
+  app.onTicker = () => { stopReplay(); Object.assign(D, { bars: [], heat: null, gex: null, expo: null, eod: null, lay: null, trig: null, snap: null }); for (const k in fault) fault[k] = ""; bars = []; marks = []; redo = []; home(); build(); legend(); load(); };
   app.stop = () => { ro.disconnect(); clearInterval(second); clearInterval(quick); clearInterval(play); app.tick = null; };
   build(); legend(); load();
   document.fonts?.ready.then(ask);

@@ -14,11 +14,21 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from . import gex, pricing as px, trtrade, volatility as vol
-from .base import ET, SourceError, et
+from .base import EARLY, ET, SourceError, et
 
 GREEKS = ("gex", "dex", "vex", "chex")
 RAW = ("gamma", "delta", "vega", "vanna", "charm", "iv")
 ROWS = 51
+# GEX của các kỳ sau 0DTE khi phiên đang mở (data/ours/exposure-thu, vòng 21-48, đo 23/12/2026). LIVE_RATE: lãi suất của forward mẫu.
+# SECOND: ở strike bội số 5 của kỳ thứ Sáu, mẫu có thêm một gamma phi((K-F)/s)/s, F là forward của chính kỳ đó, còn bề rộng s chỉ tuỳ strike,
+# giống nhau ở mọi kỳ và gần như đứng yên cả buổi. s = a (1 + (y/w)^2)^(q/2), y = K - giá; bộ số là (a, w dưới giá, w trên giá, q dưới giá, q trên giá).
+# trtrade1 không có số nào sinh ra s, nên bộ số học từ mẫu trong MỘT ngày, và s đổi theo ngày: đem sang 4 phiên khác (đã đóng cửa, n=11)
+# chỉ đúng CR 6, PS 7, flip 10, wall 7.
+# Chỉ bật cho nhóm đã qua 95% ở phút để riêng: QQQ, kỳ từ LIVE_DAYS ngày (23/12, n=24: CR 24, PS 24, flip 24, wall 23).
+# Chưa bật vì chưa qua: SPY từ 8 ngày (n=24, PS 20), mọi kỳ 1-7 ngày, và All (flip 0/7, thiếu khối lượng 0DTE).
+LIVE_RATE = 0.047
+SECOND = {"QQQ": (2.571, 1.949, 1.512, 0.650, 0.587)}
+LIVE_DAYS = 8
 INTERVALS = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "D": "D", "W": "W"}
 
 
@@ -59,7 +69,7 @@ def _levels(ks, net, s):
 
 def greek_levels(ks, net, s, greek):
     """Mức theo greek đang chọn, như trục của trang Exposure mẫu đổi nhãn theo greek (VANNA FLIP, CHARM WALL...).
-    gex giữ quy tắc đã đối chiếu (flip chỉ từ âm sang dương); greek khác lấy chỗ đổi dấu gần giá nhất, chiều nào cũng được."""
+    gex lấy flip theo gex.flip (cả hai chiều, trong 0,684% quanh giá); greek khác cũng nhận hai chiều, nhưng trong 1,5% (chưa đối chiếu lại)."""
     if greek == "gex":
         lv = _levels(ks, net, s)
         return {"call_resistance": lv["call_resistance"], "put_support": lv["put_support"],
@@ -117,10 +127,64 @@ def _realtime(ticker, exp, front, day):
         return None, str(e)
 
 
+def _open(day, now=None):
+    """Phiên `day` đang mở. Sau giờ đóng cửa mẫu bật tắt gamma thứ hai theo từng kỳ, không đoán được, nên lúc đó giữ số trtrade1."""
+    now = now or dt.datetime.now(ET)
+    return now.date() == day and dt.time(9, 30) <= now.time() < dt.time(13 if day.isoformat() in EARLY else 16)
+
+
+def _live_on(ticker, day, want, now=None):
+    """Có dùng live_gex cho kỳ `want` không (None là mọi kỳ)."""
+    return ticker in SECOND and want is not None and (want - day).days >= LIVE_DAYS and _open(day, now)
+
+
+def _weekly(e, listed):
+    """Kỳ thứ Sáu, hoặc thứ Năm khi thứ Sáu nghỉ lễ (nguồn không có kỳ ngày hôm sau)."""
+    return e.weekday() == 4 or e.weekday() == 3 and e + dt.timedelta(1) not in listed
+
+
+def second_gamma(ticker, k, f, s):
+    """Gamma thứ hai của mẫu ở strike bội số 5 (SECOND), 0 ở strike khác."""
+    a, wl, wr, ql, qr = SECOND[ticker]
+    y = k - s
+    sd = np.where(y < 0, a * (1 + (y / wl) ** 2) ** (ql / 2), a * (1 + (y / wr) ** 2) ** (qr / 2))
+    return np.where(k % 5 == 0, np.exp(-0.5 * ((k - f) / sd) ** 2) / (sd * math.sqrt(2 * math.pi)), 0)
+
+
+def live_gex(ticker, frame, smile, s, t, weekly):
+    """(call, put) GEX của một kỳ sau 0DTE theo cách của mẫu, trên strike của `frame` (trtrade.one_expiry).
+    trtrade1 tính gamma với forward = giá và chụp các kỳ này khoảng 10 phút một lần. Ở đây: giữ giá quyền chọn, giải lại IV với
+    forward = giá x exp(LIVE_RATE t), tính gamma ở giá mới nhất `s`, rồi cộng gamma thứ hai nếu là kỳ thứ Sáu."""
+    _, s0, k, tab = frame
+    grow = math.exp(LIVE_RATE * t)
+    v, f = np.interp(k, *smile), s * grow
+    base = gex.gamma(s0, k, t, v) * s0 * s0
+    near, out = np.abs(k - f) < 12, []
+    for amount, call in zip(tab["gex"], (True, False)):
+        with np.errstate(all="ignore"):
+            g = gex.gamma(f, k, t, px.implied_vol(px.black_price(s0, k, t, v, call), s0 * grow, k, t, call))
+            up, plain = g * s * s / base, g / gex.gamma(f, k, t, v)
+            side = np.nanmedian(plain[near]) if np.isfinite(plain[near]).any() else 1.0
+            more = side * second_gamma(ticker, k, f, s) * s * s / base if weekly else np.zeros(len(k))
+        up = np.where(np.isfinite(up) & (up < 5), up, (s / s0) ** 2)
+        out.append(amount * (up + np.where(np.isfinite(more) & (more < 50), more, 0)))
+    return out
+
+
+def _live_table(ticker, day, e, frame, s, at):
+    """(strikes, call, put) GEX của một kỳ theo live_gex; None khi mặt IV của trtrade1 chưa có kỳ đó."""
+    smiles = trtrade.session_surface(ticker, day)["points"]
+    if not frame or e not in smiles:
+        return None
+    t = float(gex._years(np.array([float(e.toordinal())]), at)[0])
+    return frame[2], *live_gex(ticker, frame, smiles[e], s, t, _weekly(e, smiles))
+
+
 def _round_ratio(one, frame, s):
     """GEX trtrade1 là gamma thường, nên nhân theo tỉ lệ phần hiệu chỉnh ở strike tròn (gex.round_gamma).
     Heat Tracker bỏ hiệu chỉnh này (gex._plain) còn Exposure giữ, vì số đo khác nhau. Trang Exposure của mẫu, 21/12/2026 18:50, lệch ở
-    strike bội số 5 khi bật / tắt: SPY kỳ 10 ngày 34% / 62%, SPY 25 ngày 39% / 70%, QQQ 3 ngày 50% / 51%. Vẫn lệch nhiều: chưa phải công thức đúng."""
+    strike bội số 5 khi bật / tắt: SPY kỳ 10 ngày 34% / 62%, SPY 25 ngày 39% / 70%, QQQ 3 ngày 50% / 51%. Vẫn lệch nhiều: chưa phải công thức đúng.
+    QQQ đã bỏ ngày 23/12/2026 vì chấm trên nhiều phiên thì các mức kém đi (gex.ROUND_TICKERS)."""
     ks, out = frame[2], np.ones(len(frame[2]))
     if not one["round"].any():
         return out
@@ -142,6 +206,7 @@ def exposure(ticker, greek="gex", exp="all"):
     want = _expiry(exps, exp)
     fr, why = _realtime(ticker, want, front, day)
     fr0 = fr if want is None or want == front else _realtime(ticker, front, front, day)[0]
+    live = _live_table(ticker, day, want, fr, s, at) if _live_on(ticker, day, want) else None
 
     def table(name, e, frame):
         if e is None:
@@ -160,7 +225,7 @@ def exposure(ticker, greek="gex", exp="all"):
             c[i], p[i] = frame[3][name][0] * up, frame[3][name][1] * up
         return ks, c, p
 
-    gk, gc, gp = table("gex", want, fr)
+    gk, gc, gp = live or table("gex", want, fr)
     ks, call, put = (gk, gc, gp) if greek == "gex" else table(greek, want, fr)
     zk, zc, zp = (gk, gc, gp) if want == front else table("gex", front, fr0)
     k0, c0, p0 = (ks, call, put) if want == front else (zk, zc, zp) if greek == "gex" else table(greek, front, fr0)
@@ -174,7 +239,7 @@ def exposure(ticker, greek="gex", exp="all"):
     return {
         "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(s, 2), "option_time": at.isoformat(timespec="seconds"),
         **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q)) if x) or None,
-        "adjusted": greek == "gex" and want != front and ticker in gex.ROUND_TICKERS,
+        "adjusted": greek == "gex" and want != front and (bool(live) or ticker in gex.ROUND_TICKERS),
         "gex_time": (et(fr[0]) if fr else at).isoformat(timespec="seconds"),
         "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
         "expiries": [{"exp": e.isoformat(), "dte": (e - day).days} for e in exps],

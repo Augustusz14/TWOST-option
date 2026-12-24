@@ -1,7 +1,7 @@
 # Hộp Settings của Heat Tracker: từng nút làm gì và phép tính bên dưới
 
 Đọc trên Quantdecay ngày 21 và 22/12/2026, chỉ xem và đo ảnh, không lấy mã của họ. Mã của mình tự viết, nằm ở
-`panel/indicator.js` (phần vẽ) và `server/gex.py` (phần số). Số liệu chỉ lấy từ trtrade1.
+`panel/indicators/heat-tracker.js` (phần vẽ) và `server/gex.py` (phần số). Số liệu chỉ lấy từ trtrade1.
 
 Cách đọc cột "Khớp": đạt là **trên 95%**. "Quy tắc" nghĩa là chấm trên chính ô số của Quantdecay, tức chỉ kiểm phép tính sau ô.
 Số cuối cùng trên màn hình của mình còn phụ thuộc ô số tính từ trtrade1, xem mục 6.
@@ -59,7 +59,8 @@ Chi tiết vẽ, đo trên ảnh:
 
 ## 3. Tab Style, kiểu Dots
 
-Dots không có Intensity và Strength. So từng ô với ô lớn nhất **của chính cột đó**:
+Dots của mẫu không có Intensity và Strength; tool thêm riêng hai thanh này (người dùng yêu cầu 23/12/2026), mặc định "all" và 100% nên chấm vẫn vẽ như mẫu.
+Intensity ẩn chấm theo cùng thang hạng với kiểu Line, Strength là độ đậm của cả lớp chấm. So từng ô với ô lớn nhất **của chính cột đó**:
 
 1. Tỉ số = trị tuyệt đối của ô / ô lớn nhất trong cột. Dưới 25% thì ẩn.
 2. Từ 25% đến 100% chia thành tám nấc bằng nhau. Ba nấc thấp nhất vẽ giống nhau, nên còn sáu cỡ chấm: mốc tỉ số 25%; 53,1%; 62,5%; 71,9%;
@@ -149,7 +150,7 @@ Mười hộp Settings có chung ba tab, chân hộp (Templates, Cancel, Ok), ha
 |---|---|---|
 | EOD levels | Metric; Most lines 20; Box height 0,04% giá; 0DTE levels, Ranked strikes, Lines, Boxes | Suy ra: các mức Exposure của phiên trước, đứng yên cả ngày |
 | Expected range | Width 1σ; Middle line; Shading | Giá 09:30 × IV ATM kỳ gần nhất lúc đóng cửa hôm trước / √252 (kiểm ở phiên 21/12), không đổi trong ngày |
-| Exposure | Metric; Session; Expiry; Width 140 | Greek theo strike của phiên và kỳ đã chọn |
+| Exposure | Metric; Session; Expiry; Width 140; Levels (riêng của tool, mặc định bật: kẻ và ghi nhãn CR, PS, flip, wall) | Greek theo strike của phiên và kỳ đã chọn |
 | Open interest | Expiry gần nhất, 0DTE hoặc kỳ hai; Width 120 | OI call và put theo strike, đứng yên trong phiên |
 | OI × IV | Như trên, Width 140 | Thêm đường IV theo strike |
 | Heat ladder | Measure (net, call hoặc put của từng greek, OI, Premium, Volume, IV, giá); Expiries 0DTE đến 60 ngày; Width 30 đến 320 | Bảng strike × kỳ hạn. Premium, Volume, Trade Count cần khối lượng: trtrade1 không có |

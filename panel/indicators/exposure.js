@@ -1,0 +1,61 @@
+// Indicator Exposure trên chart: thanh GEX, DEX, VEX, CHEX theo strike ở mép phải và các mức CR, PS, flip, wall. Số lấy từ /api/gex/exposure.
+// Chỉ cần thêm shared.js; không phụ thuộc Heat Tracker hay EOD levels. (Trang Exposure đầy đủ là panel/exposure.js.)
+import { LABEL_GAP, num, clip, pitch, rule, say, fadeBar } from "./shared.js";
+
+// Exposure trên chart: Metric, Session (trống là mới nhất), Expiry, Width (px) 140 như hộp của mẫu.
+// levels: kẻ và ghi nhãn CR, PS, flip, wall ngang chart. Phần thêm riêng của tool: chưa thấy mẫu vẽ các mức này cho lớp Exposure.
+export const EXPO = { greek: "gex", session: "", exp: "all", width: 140, levels: true, pos: "#00d4ff", neg: "#ffb347", cFlip: "#a78bfa", cWall: "#7c6bc4", scale: true, status: true, from: "1m", to: "M" };
+
+// Mức theo greek đang xem (server: greek_levels) và tên nhãn trục như mẫu:
+// GEX: CALL RESISTANCE, PUT SUPPORT, GAMMA FLIP, GAMMA WALL; VEX: không có nhãn wall; CHEX: CHARM FLIP, CHARM WALL.
+// DEX: mẫu mới thấy CALL RESISTANCE; DELTA FLIP và DELTA WALL là tên tự chọn, chưa thấy trên mẫu.
+const MARK = { gex: ["GAMMA FLIP", "GAMMA WALL"], dex: ["DELTA FLIP", "DELTA WALL"], vex: ["VANNA FLIP", "VANNA WALL"], chex: ["CHARM FLIP", "CHARM WALL"] };
+export function greekMarks(d) {
+  const L = d.levels, G = d.greek_levels || { call_resistance: L.call_resistance, put_support: L.put_support, flip: L.gamma_flip, wall: L.gamma_wall };
+  const [flipName, wallName] = MARK[d.greek] || MARK.gex;
+  return { cr: G.call_resistance ?? null, ps: G.put_support ?? null, flip: G.flip ?? null, wall: wallName ? G.wall ?? null : null, flipName, wallName };
+}
+
+// Bốn mức của greek và kỳ hạn đang chọn. Tên ngắn kèm greek để không lẫn với nhãn của Heat Tracker và EOD levels;
+// các mức cùng giá (hay gặp: wall trùng CR hoặc PS) gộp thành một nhãn.
+export function expoLevels(d, style = EXPO) {
+  const S = { ...EXPO, ...style }, M = greekMarks(d), at = new Map();
+  if (!S.levels) return [];
+  const dte = d.exp && d.exp !== "all" ? d.expiries?.find((e) => e.exp === d.exp)?.dte : null;
+  for (const [name, price, color] of [["CR", M.cr, S.pos], ["PS", M.ps, S.neg], ["FLIP", M.flip, S.cFlip], ["WALL", M.wall, S.cWall]]) {
+    if (price == null) continue;
+    if (at.has(price)) at.get(price).names.push(name); else at.set(price, { names: [name], price, color });
+  }
+  const tail = ` · ${(d.greek || "gex").toUpperCase()}${dte == null ? "" : ` ${dte}DTE`}`;
+  return [...at.values()].map(({ names, price, color }) => ({ name: names.join(" + ") + tail, price, color, main: true, tag: true }));
+}
+
+// Exposure: d là kết quả /api/gex/exposure. Trả các mức cho trục giá và cho nhóm ▲▼ của mức ngoài khung; tắt `levels` thì chỉ trả flip (không tên).
+// Nhãn mức trong khung nằm ở mép trái, vì mép phải đã có nhãn Heat Tracker và EOD. avoid: khung chú giải góc trên trái { right, bottom }, nhãn ngang hàng thì lùi qua phải.
+export function drawExposure(ctx, d, view, { convert = (p) => p, style = EXPO, digits = 2, avoid = null } = {}) {
+  const S = { ...EXPO, ...style }, x1 = view.right - 5, w = Math.max(40, Math.min(view.right - view.left - 10, +S.width || EXPO.width)), x0 = x1 - w, ax = x0 + w / 2, y = (p) => view.yOf(convert(p)), max = Math.max(1, ...d.rows.map((r) => Math.abs(r[1] + r[2])));
+  const gap = pitch(d.rows.map((r) => r[0]), y), tall = Math.min(18, gap * 0.6), M = greekMarks(d);
+  clip(ctx, view);
+  const ys = y(d.spot);
+  if (ys != null) { ctx.fillStyle = "rgba(232,236,244,.06)"; ctx.fillRect(x0, ys - gap / 3, x1 - x0, (gap / 3) * 2); rule(ctx, x0, x1, ys, "#e8ecf4", 1.4, [2, 4]); }
+  ctx.beginPath(); ctx.setLineDash([1, 3]); ctx.strokeStyle = "rgba(232,236,244,.3)"; ctx.lineWidth = 1; ctx.moveTo(ax, view.top); ctx.lineTo(ax, view.bottom); ctx.stroke(); ctx.setLineDash([]);
+  for (const [k, c, p] of d.rows) {
+    const v = c + p, yy = y(k);
+    if (yy == null || !v) continue;
+    const wall = k === M.wall ? S.cWall : k === M.cr ? S.pos : k === M.ps ? S.neg : null;
+    fadeBar(ctx, ax, yy, Math.sign(v) * Math.max(1.5, (Math.abs(v) / max) * (w / 2)), tall, v > 0 ? S.pos : S.neg, wall, !!wall);
+  }
+  if (M.flip != null && y(M.flip) != null) rule(ctx, x0, x1, y(M.flip), S.cFlip, 1, [5, 4]);
+  const levels = expoLevels(d, S).map((l) => { const yy = y(l.price); return { ...l, value: convert(l.price), y: yy, visible: yy != null && yy >= view.top && yy <= view.bottom, digits }; });
+  const seen = levels.filter((l) => l.visible).sort((a, b) => a.y - b.y);
+  ctx.globalAlpha = 0.6;
+  for (const l of seen) rule(ctx, view.left, x0, l.y, l.color, 1, [7, 5]);
+  let last = -Infinity;
+  for (const l of seen) {
+    last = Math.max(l.y - 4, last + LABEL_GAP);
+    say(ctx, `${l.name} ${num(l.value)}`, avoid && last - 10 < avoid.bottom ? avoid.right + 8 : view.left + 6, last, l.color, "left", 9.5);
+  }
+  ctx.restore();
+  if (S.levels) return levels;
+  return M.flip == null ? [] : [{ price: M.flip, value: convert(M.flip), color: S.cFlip, tag: true }];
+}

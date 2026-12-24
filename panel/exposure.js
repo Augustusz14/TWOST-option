@@ -1,7 +1,7 @@
 // Trang Exposure: thanh theo strike, Key Levels, bảng IV Rank và hai mặt 3D.
 import { C, h, s, nf, pct, rankText, because, scope, strike, short, cash, day, dte, icon, pick, seg, svg, text, seg2 } from "./kit.js";
 import { surface } from "./surface3d.js";
-import { greekMarks } from "./indicator.js";
+import { greekMarks } from "./indicators/exposure.js";
 
 const GREEKS = [["gex", "GEX"], ["dex", "DEX"], ["vex", "VEX"], ["chex", "CHEX"]];
 const UNIT = { gex: "USD per 1% move", dex: "USD delta", vex: "USD per vol point", chex: "delta per day, written with $ like the reference" };
@@ -104,7 +104,7 @@ export function exposure(app) {
   let which; // nút chọn kỳ hạn: nguồn thiếu kỳ thì ghi "1/16 expiries" thay cho "All expiries"
   const main = A("Exposure by strike", { height: 743, bare: true, url: (t) => `${E}exposure?ticker=${t}&greek=${st.greek}&exp=${st.exp}`, date: true,
     draw: (b, d) => { bars(b, d); keys.show(d); which.redraw(); which.title = d.source_note || ""; }, reset: (error) => keys.show(null, error),
-    head: (m) => [seg("Greek", GREEKS, () => st.greek, (v) => { st.greek = v; m.load(); }), h("span", { class: "live", title: "Refreshes every minute; the time of the numbers is in the bar at the top. QQQ, 3 to 45 days out: gamma at strikes divisible by 5 is adjusted to match the reference display, not a pure Black-Scholes gamma." }, h("i"), "LIVE"),
+    head: (m) => [seg("Greek", GREEKS, () => st.greek, (v) => { st.greek = v; m.load(); }), h("span", { class: "live", title: "Refreshes every minute; the time of the numbers is in the bar at the top. SPY and GLD, 3 to 45 days out: gamma at strikes divisible by 5 is adjusted to match the reference display, not a pure Black-Scholes gamma. QQQ, 8 or more days out while the market is open: also adjusted, with settings learned from one day (Dec 23, 2026), so it can be off on other days." }, h("i"), "LIVE"),
       h("div", { class: "ctl" }, m.date, (which = pick("Expiry", () => [["all", scope(m.data, "All expiries")], ...(m.data?.expiries || []).map((e) => [e.exp, dte(e)])], () => st.exp, (v) => { st.exp = v; m.load(); })), m.symbol)],
     about: `Units: ${GREEKS.map(([k, n]) => `${n} ${UNIT[k]}`).join(", ")}.` });
   const again = h("button", { type: "button", class: "refresh", "aria-label": "Refresh", html: icon.refresh, onclick: () => main.reload() });

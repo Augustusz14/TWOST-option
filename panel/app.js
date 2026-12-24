@@ -1,5 +1,5 @@
 import { h, xyChart, heatChart, surface, nf, pct, pts, big, usd, clock, day } from "./charts.js";
-import { LAYERS } from "./indicator.js";
+import { LAYERS } from "./indicators/heat-tracker.js";
 
 const C = { blue: "#338ced", orange: "#e76624", aqua: "#00a888", yellow: "#d28e05", magenta: "#e24d8b", ink: "#cfcfcf" };
 const SLOTS = [C.blue, C.orange, C.aqua, C.yellow, C.magenta];

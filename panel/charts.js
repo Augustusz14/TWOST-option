@@ -1,5 +1,6 @@
 // Biểu đồ thuần JavaScript: đường/cột nhiều ngăn (SVG), nến + indicator và bề mặt 3D (canvas).
-import { drawIndicator, drawLevels } from "./indicator.js";
+import { drawIndicator } from "./indicators/heat-tracker.js";
+import { drawLevels } from "./indicators/shared.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export const h = (tag, props = {}, ...kids) => {

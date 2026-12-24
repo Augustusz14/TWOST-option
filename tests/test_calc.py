@@ -248,6 +248,36 @@ class ExposureLevels(unittest.TestCase):
         self.assertEqual((lv["call_resistance"], lv["put_support"], lv["gamma_wall"]), (639.0, 640.0, 639.0))
         self.assertIsNone(exposure._levels(ks, -np.arange(1.0, 7), 640)["call_resistance"])
 
+    def test_live_gex_second_gamma_only_on_round_strikes_of_friday_expiries(self):
+        from server import exposure as ex
+        k, t, iv, s = np.arange(640.0, 706), 23 / 365, 0.2, 672.0
+        frame = (0, s, k, {"gex": tuple(c * 100 * gex.gamma(s, k, t, iv) * s * s for c in (1.0, -1.0))})
+        plain, extra = (ex.live_gex("QQQ", frame, (k, np.full(len(k), iv)), s, t, w) for w in (False, True))
+        tens = k % 5 == 0
+        for a, b, sign in zip(plain, extra, (1, -1)):
+            np.testing.assert_allclose(a[~tens], b[~tens])
+            self.assertTrue((sign * (b - a)[tens & (abs(k - s) < 20)] > 0).all())
+            # Forward cao hơn giá, giá quyền chọn giữ nguyên: IV phía call thấp đi nên gamma gần giá tăng, phía put thì ngược lại.
+            ratio = (a / frame[3]["gex"][0 if sign > 0 else 1])[abs(k - s) < 20]
+            self.assertTrue((sign * (ratio - 1) > 0).all())
+        # Cùng giá quyền chọn, giá nhảy từ 672 lên 675: gamma tính ở giá mới nên đỉnh dời theo.
+        moved = ex.live_gex("QQQ", frame, (k, np.full(len(k), iv)), 675.0, t, False)[0]
+        self.assertGreater(moved[k == 690][0] / plain[0][k == 690][0], moved[k == 650][0] / plain[0][k == 650][0])
+
+    def test_live_gex_only_while_the_session_is_open(self):
+        from server import exposure as ex
+        at = lambda d, h, m: dt.datetime(2026, 12, d, h, m, tzinfo=ET)
+        self.assertTrue(ex._open(dt.date(2026, 12, 23), at(23, 11, 0)))
+        self.assertFalse(ex._open(dt.date(2026, 12, 23), at(23, 16, 0)))
+        self.assertFalse(ex._open(dt.date(2026, 12, 23), at(24, 11, 0)))
+        self.assertFalse(ex._open(dt.date(2026, 12, 24), at(24, 13, 5)))  # đóng cửa sớm
+        on = lambda tk, e, h=11: ex._live_on(tk, dt.date(2026, 12, 23), e, at(23, h, 0))
+        self.assertTrue(on("QQQ", dt.date(2026, 12, 31)))
+        # Nhóm chưa qua 95% thì giữ số cũ: kỳ 7 ngày trở xuống, mọi kỳ, mã khác, và lúc đã đóng cửa.
+        self.assertFalse(on("QQQ", dt.date(2026, 12, 30)) or on("QQQ", None) or on("SPY", dt.date(2026, 12, 31)) or on("QQQ", dt.date(2026, 12, 31), 17))
+        listed = [dt.date(2026, 12, d) for d in (23, 24, 28, 29, 30, 31)] + [dt.date(2027, 1, 7), dt.date(2027, 1, 8)]
+        self.assertEqual([d.day for d in listed if ex._weekly(d, listed)], [24, 31, 8])
+
 
 class Patch(unittest.TestCase):
     def test_inserts_once_before_last_body_end(self):
@@ -266,7 +296,7 @@ class RoundStrike(unittest.TestCase):
 
     def test_only_measured_scope(self):
         k, d = np.array([675., 676., 675., 675.]), np.array([10., 10., 0., 100.])
-        self.assertEqual(gex._round("QQQ", k, d).tolist(), [1, 0, 0, 0])
+        self.assertEqual(gex._round("QQQ", k, d).tolist(), [0, 0, 0, 0])  # bỏ 23/12: chấm 123 lượt thì các mức kém đi
         self.assertEqual(gex._round("SPY", k, d).tolist(), [1, 0, 0, 0])  # SPY, GLD đo thêm tối 21/12
         self.assertEqual(gex._round("IWM", k, d).tolist(), [0, 0, 0, 0])  # mã chưa đo
 
@@ -286,7 +316,8 @@ class GreekLevels(unittest.TestCase):
         self.assertEqual((lv["call_resistance"], lv["put_support"], lv["wall"]), (685.0, 670.0, 685.0))
         vx = ex.greek_levels(k, -net, 678, "vex")
         self.assertEqual((vx["call_resistance"], vx["put_support"], vx["wall"]), (685.0, 670.0, 685.0))
-        self.assertIsNone(ex.greek_levels(k, net, 678, "gex")["flip"])
+        self.assertEqual(ex.greek_levels(k, net, 678, "gex")["flip"], 677.5)  # gex cũng nhận chiều dương sang âm
+        self.assertIsNone(ex.greek_levels(k, net, 683, "gex")["flip"])       # cách giá 0,8%: quá cửa sổ 0,684%
 
 
 class Balance(unittest.TestCase):

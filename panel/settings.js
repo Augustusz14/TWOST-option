@@ -1,7 +1,10 @@
 // Hộp cài đặt của indicator trên chart: ba tab, xem thử ngay, Ok lưu, Cancel trả về cũ, Templates.
 // Mục và lựa chọn theo specs/002-heat-tracker-exposure/contracts/heat-tracker-settings.md.
 import { h, pick, icon, closeMenus } from "./kit.js";
-import { HEAT, EXPO, THEMES } from "./indicator.js";
+import { THEMES } from "./indicators/shared.js";
+import { HEAT } from "./indicators/heat-tracker.js";
+import { EXPO } from "./indicators/exposure.js";
+import { EOD } from "./indicators/eod-levels.js";
 
 export const SPANS = ["1m", "2m", "3m", "5m", "10m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "D", "W", "M"];
 export const GREEKS = [["gex", "GEX"], ["dex", "DEX"], ["vex", "VEX"], ["chex", "CHEX"]];
@@ -12,7 +15,7 @@ export const drawnOn = (S, iv) => { const i = SPANS.indexOf(iv); return i >= SPA
 const KEY = "option-desk:";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(KEY + k)) || {}; } catch { return {}; } };
 const write = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* trình duyệt chặn lưu: vẫn dùng được trong phiên này */ } };
-const BASE = { heat: HEAT, expo: EXPO };
+const BASE = { heat: HEAT, expo: EXPO, eod: EOD };
 // Chỉ nhận khoá còn dùng, để bản lưu cũ không mang theo mục lạ.
 const clean = (id, v) => Object.fromEntries(Object.entries(BASE[id]).map(([k, d]) => [k, typeof v?.[k] === typeof d || k === "n" ? v?.[k] ?? d : d]));
 export const loadSettings = (id) => clean(id, read(id));
@@ -46,6 +49,8 @@ const FORMS = {
         ...palette,
         // Thang đo trên mẫu: Intensity 0–0,97 bước 0,002 (0 ghi "all"); Strength 0,1–1 bước 0,05; Opacity 0–0,94 bước 0,02 (0 ghi 100%).
         ...(S.type === "line" ? [["range", "intensity", "Intensity", 0, 0.97, 0.002, (v) => (v <= 0 ? "all" : pc(v))], ["range", "strength", "Strength", 0.1, 1, 0.05]] : []),
+        // Dots của mẫu không có hai thanh này; tool thêm riêng, mặc định "all" và 100% thì chấm vẽ đúng như mẫu.
+        ...(S.type === "dots" ? [["range", "dotCut", "Intensity", 0, 0.97, 0.002, (v) => (v <= 0 ? "all" : pc(v))], ["range", "dotStrength", "Strength", 0.1, 1, 0.05]] : []),
         ...(S.type === "surface" ? [["range", "opacity", "Opacity", 0, 0.94, 0.02, (v) => pc(1 - v)]] : [])] },
       ...(S.type === "dots" ? [{ head: "Show", all: true, cols: 3, toggles: [["hold", "Hold a row against a near-equal strike"], ["labels", "Labels"]] }] : []),
       { head: "Colours", pairs: [[["cCall", "Call walls"], ["cPut", "Put walls"]], [["cFlip", "Flip path"], ["cGwap", "GWAP path"]]] }, output],
@@ -56,8 +61,19 @@ const FORMS = {
   expo: {
     title: "Exposure",
     tabs: (S, x) => ({
-      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 600, 10]] }],
+      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 600, 10]] },
+        // Mẫu không có mục này; tắt thì vẽ như cũ: thanh và vạch flip.
+        { head: "Show", cols: 1, toggles: [["levels", "Levels: CR, PS, flip, wall"]] }],
       Style: [{ head: "Colours", pairs: [[["pos", "Positive"], ["neg", "Negative"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
+      Visibility: visibility(S, x.iv),
+    }),
+  },
+  eod: {
+    title: "EOD levels",
+    tabs: (S, x) => ({
+      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["number", "most", "Most lines", 1, 28, 1], ["number", "boxH", "Box height (% of price)", 0.01, 0.5, 0.01]] },
+        { head: "Show", all: true, cols: 2, toggles: [["zero", "0DTE levels"], ["ranks", "Ranked strikes"], ["lines", "Lines"], ["boxes", "Boxes"]] }],
+      Style: [{ head: "Colours", rows: [["color", "cRank", "Ranked strikes"]], pairs: [[["cCall", "Call resistance"], ["cPut", "Put support"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
       Visibility: visibility(S, x.iv),
     }),
   },

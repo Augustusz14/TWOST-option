@@ -32,7 +32,7 @@ Mức 6% và cửa sổ flip 1,5% mới đo trong một buổi sáng của một
 
 ## Chưa khớp
 
-1. **Strike bội số 5 ở kỳ từ 3DTE trở lên: đã mô tả được, chưa biết lý do.** Quantdecay cộng thêm một phần gamma ở strike bội số 5, call và put như nhau: `0,19 / (1 + |K − F| / 5)²` với F là giá forward. Phần này không phụ thuộc kỳ hạn hay IV, nên **không phải gamma Black-Scholes** và không phản ánh thêm vị thế nào. Đưa vào để số giống mẫu, đánh dấu là hiệu chỉnh trong `server/gex.py` (`ROUND_*`), áp cho QQQ, SPY, GLD, 3 đến 45 ngày.
+1. **Strike bội số 5 ở kỳ từ 3DTE trở lên: đã mô tả được, chưa biết lý do.** (Đính chính 23/12/2026: chấm 123 lượt đọc trên nhiều phiên thì phần cộng thêm này làm CR, PS, wall của QQQ kém đi, nên đã bỏ với QQQ; mẫu lúc có lúc không, nghi là bản ghi đôi và hợp đồng FLEX. Xem `data/ours/exposure-thu/README.md`.) Quantdecay cộng thêm một phần gamma ở strike bội số 5, call và put như nhau: `0,19 / (1 + |K − F| / 5)²` với F là giá forward. Phần này không phụ thuộc kỳ hạn hay IV, nên **không phải gamma Black-Scholes** và không phản ánh thêm vị thế nào. Đưa vào để số giống mẫu, đánh dấu là hiệu chỉnh trong `server/gex.py` (`ROUND_*`), áp cho QQQ, SPY, GLD, 3 đến 45 ngày.
    - Khớp trên 22 số của kỳ 3, 10 và 25DTE: lệch trung bình 56% xuống 5,4%. Khớp một kỳ rồi chấm trên kỳ kia: 2,8% và 4,5%.
    - Chấm trên số không dùng khi khớp: 5 strike bội số 5 của bảng mọi kỳ hạn, tổng lệch 50,5% xuống 7,7%; dealer balance họ +22,66 / −17,31 tỉ, mình +23,38 / −16,81 (trước đó +12,49 / −10,80); flip 10DTE họ 674,07, mình 674,06 (trước đó 674,33).
    - Mức trên 45 ngày: dữ liệu không phân biệt được giới hạn 25 với 67 ngày; từ 88 ngày thì sai rõ (23%). Kỳ 1 và 2 ngày chưa đo.
@@ -44,7 +44,7 @@ Mức 6% và cửa sổ flip 1,5% mới đo trong một buổi sáng của một
 2. **Wall 2 và wall 3**: call nay ra 680, 685 như mẫu; put 2 và 3 họ 650/640, mình 640/600.
 3. **OI Yahoo sai ở vài strike 0DTE** (673 put 217, 678 put 13, 682 put 1 trong khi strike bên cạnh hàng nghìn). Đã tránh được khi có số trtrade1; lúc phải lùi về Yahoo thì giao diện liệt kê các strike này.
 4. **Ô GEX quá khứ**: từ 22/12 phần OI lấy theo từng phút của trtrade1; phần khối lượng vẫn dùng IV hiện tại cho cả phiên. Chưa đo lại.
-5. **Cửa sổ flip 1,5% cần kiểm lại bằng Replay.** Áp công thức lên 9 phiên QQQ của trtrade1 (08 đến 18/12): 17/12 trống cả 390 phút, 10/12 trống 157 phút, 14/12 trống 15, 18/12 trống 22. Nếu Quantdecay vẫn vẽ flip ở những phút đó thì cửa sổ này sai.
+5. **Cửa sổ flip 1,5% cần kiểm lại bằng Replay.** (Đã kiểm 23/12/2026: flip GEX nhận cả hai chiều đổi dấu, trong 0,684% quanh giá; đúng 56/60 trên số của mẫu ở phiên để riêng, quy tắc cũ 44/60.) Áp công thức lên 9 phiên QQQ của trtrade1 (08 đến 18/12): 17/12 trống cả 390 phút, 10/12 trống 157 phút, 14/12 trống 15, 18/12 trống 22. Nếu Quantdecay vẫn vẽ flip ở những phút đó thì cửa sổ này sai.
 6. **ARV** (vol thực tế trong phiên). Quét 4.736 cách trên 7 mốc, cách tốt nhất vẫn lệch tới 23% và phải nhân hệ số tự chọn, nên không nhận.
 7. **IV Rank** lệch trung bình 2,2, lớn nhất 7,1: cần IV 60 phiên trước, mà hợp đồng cũ không còn, nên các ngày đó ước tính từ VXN.
 8. **Hạng của VRP**: phân vị trên 200 phiên ra 4,0, họ hiện 4. Mới có một điểm; cửa sổ từ 180 đến 230 phiên đều ra gần 4.

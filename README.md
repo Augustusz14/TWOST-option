@@ -7,7 +7,8 @@ Bộ Volatility 10 phần, Heat Tracker (lưới GEX, wall, gamma flip, GWAP) v�
 - **Giao diện:** `panel/main.js`, layout theo số đo ở [docs/layout-mau.md](docs/layout-mau.md). Bốn trang: Terminal (chart), Exposure, Volatility, Triggers.
 - **Công thức:** [docs/suy-nguoc-cong-thuc.md](docs/suy-nguoc-cong-thuc.md) ghi phần đã khớp và chưa khớp với Quantdecay.
 - **Trigger:** [docs/trigger-volatility.md](docs/trigger-volatility.md). Luật do mình thiết kế, không phải luật của Quantdecay. Luật RR25, BF25 cần 15 phiên lịch sử mới bắt đầu báo.
-- **Indicator cho chart khác:** `panel/indicator.js` không phụ thuộc thư viện chart, chart chủ chỉ cần đưa hai hàm đổi toạ độ.
+- **Indicator, mỗi cái một file trong `panel/indicators/`:** `heat-tracker.js`, `exposure.js`, `eod-levels.js`; ba file không gọi nhau, chỉ dùng chung `shared.js`. Không phụ thuộc thư viện chart, chart chủ chỉ cần đưa hai hàm đổi toạ độ. `panel/indicator.js` là cửa vào gom cả ba, kèm OI × IV và Expected range.
+- **TradingView:** `tradingview/heat_tracker.pine` là bản Pine Script của Heat Tracker (kiểu Line, GEX). Pine không gọi được API, nên bấm đúp `tradingview/xuat.bat` (QQQ; mã khác: `python -m tradingview.xuat SPY`) rồi dán chuỗi vào ô "Dữ liệu option" của indicator. Dán lại ít nhất mỗi phiên một lần.
 - **Ghép vào Option Terminal:** tự tải file `.html` từ trtrade1, chạy `python tools/patch_terminal.py "đường dẫn file"`, rồi mở http://127.0.0.1:8765/terminal.html. File gốc không bị sửa.
 - **Đối chiếu với Quantdecay:** `python tools/compare_month.py`, kết quả ở [docs/doi-chieu-quantdecay.md](docs/doi-chieu-quantdecay.md). Cần `data/quantdecay/replay/*.csv`.
 - **Key trtrade1:** để trong `.env` theo mẫu `.env.example`. Máy chủ (`server/trtrade.py`) và `tools/fetch_trtrade.py` đọc key này và chỉ gửi nó tới trtrade1.xyz. Không có key thì không có số, vì server không dùng nguồn khác.

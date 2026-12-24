@@ -26,7 +26,7 @@ from .base import ET, SourceError, et
 
 MODES = ("live", "oi", "volume")
 FLOW_SHARE = 0.06   # phần khối lượng trong ngày cộng vào OI của option ngoài tiền kỳ 0DTE
-FLIP_WINDOW = 0.015  # chỉ nhận flip trong 1,5% quanh giá
+FLIP_WINDOW = 0.015  # flip của DEX, VEX, CHEX: chỉ nhận trong 1,5% quanh giá (chưa đối chiếu lại); GEX dùng cửa sổ dưới
 HEAT_FLIP_WINDOW = 0.00684  # riêng Heat Tracker: 11 phiên ghi từng phút, mẫu còn hiện ở 0,682% và để trống từ 0,686% quanh giá
 HEAT_FLIP_WEIGHTS = (3, 2, 1)  # flip hiện ra là trung bình có trọng số của cột này và hai cột trước
 # Khối lượng 0DTE ƯỚC LƯỢNG từ đường giá (volume_est), chỉ QQQ và chỉ cho nút "Ước lượng khối lượng", mặc định tắt. Mỗi bộ:
@@ -47,8 +47,10 @@ NO_VOLUME = "trtrade1 không có khối lượng từng hợp đồng"
 # thêm một phần gamma ở strike bội số 5.
 # Chưa rõ lý do. Hằng số đo với QQQ sáng 21/12/2026. Tối 21/12 đo thêm SPY, GLD (kỳ 10 và 25 ngày) bằng chính hằng
 # số đó, không chỉnh: sai số ở strike tròn từ x2,2 / x2,9 xuống x1,5 / x1,2. Kỳ 1 và 2 ngày Quantdecay không cộng gì.
-# Tắt bằng ROUND_TICKERS = ().
-ROUND_TICKERS = ("QQQ", "SPY", "GLD")
+# 23/12/2026 BỎ QQQ: chấm lại 123 lượt đọc từng kỳ hạn (1 đến 35 ngày, 10 đến 23/12), bỏ thì CR 65 → 80%, PS 68 → 88%, wall 55 → 74%; riêng bốn phiên để riêng
+# (42 lượt) CR 71 → 86, PS 50 → 86, wall 52 → 83%. Phần cộng thêm ở mẫu lúc có lúc không theo phiên, nghi là bản ghi đôi và hợp đồng FLEX
+# (data/ours/exposure-thu). SPY, GLD chưa chấm lại nên giữ. Tắt hẳn bằng ROUND_TICKERS = ().
+ROUND_TICKERS = ("SPY", "GLD")
 ROUND_PEAK, ROUND_STEP, ROUND_DTE = 0.19, 5, (3, 45)
 
 
@@ -295,24 +297,25 @@ def crossings(ks, net):
 
 
 def flip(ks, net, s):
-    """Chỗ đổi dấu gần giá nhất, nếu nằm trong FLIP_WINDOW quanh giá."""
-    x = crossings(ks, net)
+    """Chỗ GEX đổi dấu gần giá nhất, cả hai chiều, nếu cách giá không quá HEAT_FLIP_WINDOW. Trên số của chính mẫu, bốn phiên để riêng, quy tắc
+    này đúng 56/60, còn quy tắc cũ (chỉ âm sang dương, trong 1,5%) đúng 44/60 (data/ours/exposure-thu, 23/12/2026)."""
+    x = turns(ks, net)
     if not len(x):
         return math.nan
     j = np.argmin(np.abs(x - s))
-    return float(x[j]) if abs(x[j] - s) <= s * FLIP_WINDOW else math.nan
+    return float(x[j]) if abs(x[j] - s) <= s * HEAT_FLIP_WINDOW else math.nan
 
 
 def flip_note(ks, net, s):
     """Lý do flip trống, hoặc None khi có flip."""
     if not math.isnan(flip(ks, net, s)):
         return None
-    x = crossings(ks, net)
+    x = turns(ks, net)
     pct = lambda v: f"{v:.1%}".replace(".", ",")
     if not len(x):
-        return f"GEX ròng không đổi dấu từ âm sang dương ở strike nào (từ {ks[0]:g} đến {ks[-1]:g})"
+        return f"GEX ròng không đổi dấu ở strike nào (từ {ks[0]:g} đến {ks[-1]:g})"
     near = float(x[np.argmin(np.abs(x - s))])
-    return f"Không có chỗ đổi dấu trong ±{pct(FLIP_WINDOW)} quanh giá; gần nhất ở {near:.2f}, cách giá {pct(abs(near - s) / s)}"
+    return f"Không có chỗ đổi dấu trong ±{pct(HEAT_FLIP_WINDOW)} quanh giá; gần nhất ở {near:.2f}, cách giá {pct(abs(near - s) / s)}"
 
 
 def gwap(k, gammas, volumes):
