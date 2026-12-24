@@ -11,22 +11,6 @@ import { GROUPS, TOOLS, drawShape, hitShape } from "./drawings.js";
 
 const UP = "#26a69a", DOWN = "#ef5350", AXW = 73, AXH = 24;
 const FRAMES = ["1m", "3m", "5m", "15m", "30m", "1h", "4h", "D", "W"];
-// Bề rộng thân nến, điểm ảnh thật, theo công thức của TradingView (lightweight-charts, optimalCandlestickWidth): khoảng cách nến 2,5–4 px thì thân 3 px;
-// rộng hơn thì thân chiếm từ 100% giảm dần về 80% khoảng cách.
-const candleWidth = (space, r) => {
-  if (space >= 2.5 && space <= 4) return Math.floor(3 * r);
-  const k = 1 - (0.2 * Math.atan(Math.max(4, space) - 4)) / (Math.PI * 0.5);
-  return Math.max(Math.floor(r), Math.min(Math.floor(space * k * r), Math.floor(space * r)));
-};
-// Kiểu chart "TradingView": khung chart là chart nhúng chính thức của TradingView, nến của TradingView có bấc thật (trtrade1 chỉ có một giá mỗi phút).
-// Đó là iframe của tradingview.com, không đọc được trục giá và trục giờ của nó, nên lớp vẽ của tool (Heat Tracker, Exposure, EOD levels, hình vẽ)
-// không đặt lên được; các khung bên phải vẫn lấy số trtrade1. Địa chỉ dựng giống tv.js của TradingView: chart nằm trong shadow DOM nên script nhúng của họ không chạy được.
-const TV_SYMBOL = { QQQ: "NASDAQ:QQQ", SPY: "AMEX:SPY", GLD: "AMEX:GLD" };
-const TV_FRAME = { "1m": "1", "3m": "3", "5m": "5", "15m": "15", "30m": "30", "1h": "60", "4h": "240", D: "D", W: "W" };
-const tvUrl = (ticker, frame, eth) => "https://s.tradingview.com/widgetembed/?hideideas=1&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=en#" + encodeURIComponent(JSON.stringify({
-  symbol: TV_SYMBOL[ticker] || ticker, frameElementId: "tv-chart", interval: TV_FRAME[frame] || "5", hide_top_toolbar: "1", hide_side_toolbar: "0", allow_symbol_change: "0", save_image: "0",
-  theme: "dark", style: "1", timezone: "America/New_York", extended_hours: eth, backgroundColor: "#0a0b0f", gridColor: "rgba(232,236,244,0.05)", withdateranges: "0",
-}));
 // Tên và thứ tự như menu Indicators của mẫu (11 mục). Mô tả là lời của mình, không chép mẫu.
 const IND = [["range", "Expected range"], ["heat", "Heat Tracker"], ["eod", "EOD levels"], ["expo", "Exposure"], ["openi", "Open interest"], ["oi", "OI × IV"], ["ladder", "Heat ladder"], ["skew", "Volatility skew"], ["flowt", "Flow Tracker"], ["volf", "Volatility Flow"], ["big", "Big Option Trades"]];
 const NAME = Object.fromEntries(IND);
@@ -68,8 +52,7 @@ export function charts(app) {
   const canvas = h("canvas", { tabindex: 0, role: "img", "aria-label": "Price chart with option levels" }), zone = h("div", { class: "canvas" }, canvas);
   const ohlc = h("div", { class: "ohlc" }), key = h("div", { class: "key" }), count = h("span", { class: "end" });
   const tip = h("div", { class: "tip", hidden: true, role: "tooltip" });
-  const tv = h("iframe", { class: "tv", id: "tv-chart", title: "TradingView chart", hidden: true, scrolling: "no", allowfullscreen: true, referrerpolicy: "no-referrer" });
-  zone.append(ohlc, key, tip, tv);
+  zone.append(ohlc, key, tip);
   // Giá trị đã Ok: chú giải lấy flip, CR/PS từ đây (mẫu: tắt Flip thì chữ flip trong chú giải chỉ đổi sau Ok).
   st.saved = { heat: { ...st.set.heat }, expo: { ...st.set.expo }, eod: { ...st.set.eod } };
 
@@ -157,11 +140,6 @@ export function charts(app) {
     const dpr = devicePixelRatio || 1, g = canvas.getContext("2d"), cw = Math.round(W * dpr), ch = Math.round(H * dpr);
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; canvas.style.width = W + "px"; canvas.style.height = H + "px"; }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Kiểu TradingView: chỉ đổi địa chỉ chart nhúng khi mã, khung hay ETH đổi (đổi địa chỉ là chart tải lại); nút ETH theo TradingView, không theo nến trtrade1.
-    const onTv = st.type === "tv";
-    tv.hidden = !onTv; canvas.hidden = ohlc.hidden = key.hidden = rail.hidden = rb.disabled = onTv;
-    eth.disabled = !onTv && !!D.only; press(eth, onTv ? st.eth : wide());
-    if (onTv) { tip.hidden = true; const src = tvUrl(app.ticker, st.iv, st.eth); if (tv.dataset.src !== src) { tv.dataset.src = src; tv.src = src; } wall.forEach((w) => w.paint?.()); return; }
     g.fillStyle = "#0a0b0f"; g.fillRect(0, 0, W, H);
     const b = box();
     if (!bars.length) { g.fillStyle = "#5d6577"; g.font = `12px ${SANS}`; g.textAlign = "center"; g.fillText(err || "Loading…", W / 2, H / 2); ohlc.replaceChildren(); wall.forEach((w) => w.paint?.()); return; } // không để giá của mã cũ dưới tên mã mới
@@ -225,35 +203,12 @@ export function charts(app) {
   function candles(g, a, z, b) {
     g.save(); g.beginPath(); g.rect(0, 0, b.right, b.bottom); g.clip();
     if (st.type === "line") { g.beginPath(); for (let i = a; i <= z; i++) g.lineTo(xi(i), yOf(bars[i][4])); g.strokeStyle = C.ink; g.lineWidth = 1.5; g.stroke(); return g.restore(); }
-    // Vẽ theo điểm ảnh thật của màn hình như TradingView (lightweight-charts): toạ độ nhân dpr rồi làm tròn, nên cạnh không nhoè.
-    const r = devicePixelRatio || 1, line = Math.max(1, Math.floor(r)), X = (i) => Math.round(xi(i) * r), Y = (p) => Math.round(yOf(p) * r);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    if (st.type === "ohlc") {
-      // Thanh: thân dọc cao→thấp rộng một nét, vạch mở bên trái, vạch đóng bên phải, dài 1,5 lần bề rộng thanh.
-      const half = Math.floor(line / 2), side = Math.ceil(Math.max(line, Math.floor(v.bw * 0.3 * r)) * 1.5), ticks = v.bw * r >= 3 * line;
-      for (let i = a; i <= z; i++) {
-        const [, o, hi, lo, c] = bars[i], cx = X(i), left = cx - half, top = Y(hi) - half, tall = Math.max(Y(lo) + half - top, line);
-        const at = (p) => Math.min(Math.max(top, Y(p) - half), top + tall - line);
-        g.fillStyle = c >= o ? UP : DOWN;
-        g.fillRect(left, top, line, tall);
-        if (ticks) { g.fillRect(cx - side, at(o), left - (cx - side), line); g.fillRect(left + line, at(c), cx + side - (left + line - 1), line); }
-      }
-      return g.restore();
-    }
-    // Nến: thân rộng theo khoảng cách nến, cùng chẵn lẻ với bấc để bấc nằm chính giữa; bấc rộng floor(dpr), vẽ thành hai đoạn trên và dưới thân;
-    // thân thấp nhất một điểm ảnh; hai nến kề nhau không đè lên nhau.
-    let body = candleWidth(v.bw, r);
-    if (body >= 2 && body % 2 !== line % 2) body--;
-    for (const [w, part] of [[line, "wick"], [body, "body"]]) {
-      let edge = null;
-      for (let i = a; i <= z; i++) {
-        const [, o, hi, lo, c] = bars[i], top = Y(Math.max(o, c)), bot = Y(Math.min(o, c)), right = X(i) - Math.floor(w / 2) + w - 1;
-        let left = right - w + 1;
-        if (edge !== null) left = Math.min(Math.max(edge + 1, left), right);
-        g.fillStyle = c >= o ? UP : DOWN;
-        if (part === "wick") { g.fillRect(left, Y(hi), right - left + 1, top - Y(hi)); g.fillRect(left, bot + 1, right - left + 1, Y(lo) - bot); } else g.fillRect(left, top, right - left + 1, bot - top + 1);
-        edge = right;
-      }
+    const w = Math.max(1, Math.round(v.bw * 0.68));
+    for (let i = a; i <= z; i++) {
+      const [, o, hi, lo, c] = bars[i], x = Math.round(xi(i)), y0 = yOf(Math.max(o, c)), y1 = yOf(Math.min(o, c));
+      g.fillStyle = c >= o ? UP : DOWN;
+      g.fillRect(x - 0.5, yOf(hi), 1, yOf(lo) - yOf(hi));
+      if (st.type === "ohlc") { g.fillRect(x - w / 2, yOf(o) - 0.5, w / 2, 1.2); g.fillRect(x, yOf(c) - 0.5, w / 2, 1.2); } else g.fillRect(x - w / 2, y0, w, Math.max(1, y1 - y0));
     }
     g.restore();
   }
@@ -505,8 +460,7 @@ export function charts(app) {
   const drawIv = () => iv.replaceChildren(...FRAMES.map((f) => h("button", { type: "button", class: "tb", "aria-pressed": String(f === st.iv), text: f, onclick: () => setIv(f) })));
   const setIv = (f) => { const was = URL.heat(); st.iv = f; pause(); v.lo = v.hi = null; v.off = 5; D.bars = []; bars = []; drawIv(); more.redraw(); act.textContent = `${app.ticker} · ${st.iv}`; if (URL.heat() !== was) { D.heat = null; get("heat", URL.heat()); } legend(); ask(); loadBars(); };
   const more = pick("All intervals", () => FRAMES.map((f) => [f, { "1h": "1 hour", "4h": "4 hours", D: "1 day", W: "1 week" }[f] || `${parseInt(f)} minute${f === "1m" ? "" : "s"}`]), () => st.iv, setIv, { cls: "tb", chevron: true, label: () => "" });
-  // "TradingView candles": chart nhúng của TradingView; Replay của tool chạy trên nến trtrade1 nên tắt khi chọn kiểu này.
-  const type = pick("Chart type", () => [["candles", "Candles"], ["ohlc", "Bars"], ["line", "Line"], ["tv", "TradingView candles"]], () => st.type, (k) => { st.type = k; if (k === "tv") stopReplay(); ask(); }, { cls: "tb", label: () => h("span", { class: "ic", html: icon.candle }) });
+  const type = pick("Chart type", () => [["candles", "Candles"], ["ohlc", "Bars"], ["line", "Line"]], () => st.type, (k) => { st.type = k; ask(); }, { cls: "tb", label: () => h("span", { class: "ic", html: icon.candle }) });
   const eth = tb(null, "Extended hours", () => { press(eth, (st.eth = !st.eth)); if (st.replay != null) jump(st.replay); sift(); ask(); }, { text: "ETH", press: true });
   eth.classList.add("eth");
   const ind = actions("Indicators", () => IND.map(([id, n]) => [n, () => toggle(id), TODO.has(id) ? { sub: "Not built yet: how it draws on the reference chart is not recorded.", disabled: true } : { sub: ABOUT[id], checked: st.list.includes(id) }]), { cls: "tb", html: `${icon.trend}<span>Indicators</span>`, key: "indicators" });
