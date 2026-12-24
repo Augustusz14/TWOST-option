@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/; worker-src blob:; connect-src 'self' https://trtrade1.xyz https://cdn.jsdelivr.net/pyodide/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/; worker-src blob:; connect-src 'self' https://trtrade1.xyz https://cdn.jsdelivr.net/pyodide/ https://fastly.jsdelivr.net/pyodide/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src https://s.tradingview.com; base-uri 'none'; form-action 'none'">
 <title>Option Desk</title>
 <style>
 html,body{margin:0;background:#000;color:#e8ecf4;color-scheme:dark}
@@ -35,6 +35,6 @@ html,body{margin:0;background:#000;color:#e8ecf4;color-scheme:dark}
 <button id="go">Mở</button>
 <p id="say" role="status"></p>
 </form>
-<script type="module" src="desk.js"></script>
+<script type="module" src="desk.js?v=b13c441645"></script>
 </body>
 </html>

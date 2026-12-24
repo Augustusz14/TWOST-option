@@ -14,15 +14,35 @@ function send(url, key) {
   x.send();
   return [x.status, x.responseText];
 }
+
+// Một file rớt giữa chừng là hỏng cả lần mở: tải trọn từng file rồi mới giao. Hỏng thì thử lại, lần hai bỏ bản lưu của trình duyệt, lần ba sang máy chủ dự phòng của jsDelivr.
+const real = self.fetch.bind(self);
+let broken; // báo cho boot() biết một file hỏng hẳn: Pyodide có lúc nuốt lỗi rồi đứng im
+self.fetch = async (input, init) => {
+  const url = String(input.url || input), { host, pathname } = new URL(url), name = pathname.split("/").pop();
+  let why;
+  for (const [i, at] of [url, url, url.replace("//cdn.jsdelivr.net/", "//fastly.jsdelivr.net/")].entries()) {
+    if (i) { tell(`Tải ${name} bị rớt, đang thử lại lần ${i}…`); await new Promise((r) => setTimeout(r, 1000)); }
+    try {
+      const r = await real(at, { ...init, cache: i ? "reload" : "default" });
+      if (r.ok) return new Response(await r.blob(), { headers: { "Content-Type": r.headers.get("Content-Type") || "" } });
+      why = `lỗi ${r.status}`;
+    } catch (e) { why = e.message; }
+  }
+  const lost = new Error(`không tải được ${name} từ ${host} (${why}). Tắt tiện ích chặn quảng cáo hoặc VPN cho trang này rồi bấm Mở lại.`);
+  broken?.(lost);
+  throw lost;
+};
 const sync = (load) => new Promise((ok) => py.FS.syncfs(load, (e) => { if (e) console.warn(e); ok(); }));
 
 // Lưu các phiên cũ vừa tải, cách nhau ít nhất `gap` mili giây.
 async function save(gap) { if (Date.now() - saving > gap) { await sync(false); saving = Date.now(); } }
 
-async function boot(root) {
+async function boot(root, ver = "") {
   tell("Đang tải bộ tính, lần đầu khoảng 15 MB…");
   importScripts(PYODIDE + "pyodide.js");
-  const [p, files] = await Promise.all([loadPyodide({ indexURL: PYODIDE, packages: ["numpy", "tzdata"] }), fetch(root + "files.json").then((r) => { if (!r.ok) throw new Error(`files.json: ${r.status}`); return r.json(); })]);
+  const lost = new Promise((_, no) => { broken = no; });
+  const [p, files] = await Promise.race([lost, Promise.all([loadPyodide({ indexURL: PYODIDE, packages: ["numpy", "tzdata"] }), fetch(root + "files.json" + ver).then((r) => r.json())])]);
   py = p;
   tell("Đang mở bộ tính…");
   for (const [name, text] of Object.entries(files)) {
@@ -61,7 +81,7 @@ let ready;
 onmessage = async ({ data }) => {
   if (data.key) {
     try {
-      await (ready ||= boot(data.root));
+      await (ready ||= boot(data.root, data.ver));
       tell("Đang kiểm tra key…");
       postMessage({ login: desk.login(data.key) });
     } catch (e) { console.error(e); ready = null; postMessage({ login: `Không mở được bộ tính: ${e.message}` }); }
