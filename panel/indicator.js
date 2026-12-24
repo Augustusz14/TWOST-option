@@ -1,7 +1,7 @@
 // Cửa vào cho chart khác: gom ba indicator độc lập, mỗi cái một file trong indicators/, và hai lớp phụ (OI × IV, Expected range).
 // Chart chỉ cần một indicator thì import thẳng file của nó.
 export { COLORS, THEMES, inkOn, compact, ratioConvert, reason, drawLevels, fadeBar } from "./indicators/shared.js";
-export { LAYERS, HEAT, withEst, ranksOf, litOf, dotTier, dotsOf, flipPath, cellAt, drawIndicator, levelsOf } from "./indicators/heat-tracker.js";
+export { LAYERS, HEAT, withEst, ranksOf, tradedGrid, litOf, dotTier, dotsOf, flipPath, cellAt, drawIndicator, levelsOf } from "./indicators/heat-tracker.js";
 export { EXPO, greekMarks, expoLevels, drawExposure } from "./indicators/exposure.js";
 export { EOD, eodLevels, drawEod } from "./indicators/eod-levels.js";
 import { COLORS, num, clip, pitch, rule, say } from "./indicators/shared.js";

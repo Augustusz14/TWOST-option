@@ -264,6 +264,78 @@ class ExposureLevels(unittest.TestCase):
         moved = ex.live_gex("QQQ", frame, (k, np.full(len(k), iv)), 675.0, t, False)[0]
         self.assertGreater(moved[k == 690][0] / plain[0][k == 690][0], moved[k == 650][0] / plain[0][k == 650][0])
 
+    def test_second_width_depends_on_steps_from_the_price(self):
+        from server import exposure as ex
+        w = lambda tk, k, s: float(ex.second_width(tk, np.array([float(k)]), s)[0])
+        # Giá trong khoảng 680-685: 680 và 685 là nấc 0. Giá đi trong cùng khoảng thì s đứng yên, qua mốc 685 thì các nấc dời theo.
+        for s in (680.0, 682.3, 684.99):
+            self.assertEqual([w("QQQ", k, s) for k in (680, 675, 660, 685, 690)], [3.2, 6.25, 12.7, 3.67, 6.43])
+        self.assertEqual([w("QQQ", k, 685.0) for k in (685, 680, 690)], [3.2, 6.25, 3.67])
+        # Xa hơn bộ số đã đo: kéo dài bằng bước cuối.
+        self.assertAlmostEqual(w("QQQ", 655, 682.3), 12.7 + 1.9)
+        self.assertAlmostEqual(w("SPY", 765, 738.0), 14.8 + 2 * 3.3)
+
+    def test_all_expiries_adds_each_expiry_and_the_rest(self):
+        """All của QQQ lúc phiên mở = 0DTE + từng kỳ sau theo live_gex + phần kỳ xa (bản gộp trừ các bảng đã có, trừ khung 0DTE cùng giờ)."""
+        from server import exposure as ex
+        day, far = dt.date(2026, 12, 24), dt.date(2026, 12, 31)
+        when = dt.datetime(2026, 12, 24, 12, 40, tzinfo=ET)
+        k = np.array([670.0, 675, 680, 685, 690])
+        n = np.ones(5)
+        front = {"k": np.r_[k, k], "sign": np.r_[n, -n], "oi": np.r_[n, n] * 0, "vol": np.r_[n, n] * 0, "iv": np.r_[n, n] * .2,
+                 "exp": np.r_[n, n] * day.toordinal(), "ratio": np.r_[n, n], "round": np.r_[n, n] * 0}
+        frame = when.timestamp() - 60, 680.0, k, {"gex": (n * 10, n * -4)}, {}
+        table = when.timestamp() - 60, 680.0, k, {"gex": (n * 100, n * -50)}, {}
+        asks = []
+
+        def agg(path, ttl, **q):
+            asks.append(q["minute"])
+            if q["minute"] in gone:
+                raise ex.SourceError("trtrade1 báo lỗi 404", gone=True)
+            return {"gex": {"expiry": "all", "ts": "12:40", "data": [[650, 0, 0.0, -900.0]] + [[x, 0, 117.0, -60.0] for x in k]}}
+        tr = ex.trtrade
+        keep = tr._get, tr.frames, tr.session_surface, tr.ask_time, gex._all_tables, ex._live_table
+        tr._get, tr.frames = agg, lambda *a: [frame, (when.timestamp() + 600, 680.0, k, {"gex": (n * 99, n * -99)}, {})]
+        tr.session_surface, tr.ask_time = (lambda *a: {"points": {day: (k, n * .2), far: (k, n * .2)}}), (lambda d: when)
+        gex._all_tables, ex._live_table = (lambda *a: [frame, table]), (lambda tk, d, e, f, s, at: (k, n * 200, n * -70))
+        run = lambda: ex._live_all("THU", day, 680.0, when, front, None)
+        try:
+            gone = [f"12:{m:02d}" for m in range(15, 41, 5)]
+            self.assertIsNone(run())  # chưa từng có bản gộp: giữ cách cũ, không cộng thiếu
+            self.assertEqual(asks, ["12:40", "12:35", "12:30", "12:25", "12:20", "12:15"])
+            gone = ["12:40"]
+            ks, call, put = run()
+            self.assertEqual(ks.tolist(), [650.0, *k])
+            # Phần kỳ xa: call 117 - 100 - 10 = 7, put -60 + 50 + 4 = -6; kỳ sau 200 và -70; 0DTE ở đây không có OI nên bằng 0.
+            np.testing.assert_allclose(call, [0, 207, 207, 207, 207, 207])
+            np.testing.assert_allclose(put, [-900, -76, -76, -76, -76, -76])
+            asks.clear()
+            np.testing.assert_allclose(run()[2], put)  # đã có thì giữ phần lấy được gần nhất, chỉ hỏi một mốc
+            self.assertEqual(asks, ["12:40"])
+        finally:
+            tr._get, tr.frames, tr.session_surface, tr.ask_time, gex._all_tables, ex._live_table = keep
+            ex._rest.pop("THU", None)
+
+    def test_all_expiries_note_says_it_is_below_95(self):
+        """Chỉ All của QQQ lúc phiên mở mới cộng theo cách mới, và lúc đó ghi chú phải nói chưa đạt 95%."""
+        from server import exposure as ex
+        day, when = dt.date(2026, 12, 24), dt.datetime(2026, 12, 24, 11, 0, tzinfo=ET)
+        k, n = np.array([675.0, 680, 685]), np.ones(3)
+        b = {"k": np.r_[k, k], "sign": np.r_[n, -n], "oi": np.r_[n, n] * 100, "vol": np.r_[n, n] * 0, "iv": np.r_[n, n] * .2,
+             "exp": np.r_[n, n] * day.toordinal(), "ratio": np.r_[n, n], "round": np.r_[n, n] * 0}
+        q = {"spot": 681.0, "day": day, "at": when, "ticker": "QQQ", "want": 1}
+        keep = gex._book, ex._realtime, ex._open, ex._live_all
+        gex._book = lambda tk, scope, dead=True: (b, [day], when, dict(q))
+        ex._realtime, ex._live_all = (lambda *a: (None, None)), (lambda *a: got)
+        try:
+            for ticker, opened, part, marked in (("QQQ", True, True, True), ("QQQ", True, None, False), ("QQQ", False, True, False), ("SPY", True, True, False)):
+                got, ex._open = (k, n * 9, n * -5) if part else None, lambda d, now=None: opened
+                d = ex.exposure(ticker)
+                self.assertEqual("chưa đạt 95%" in (d["source_note"] or ""), marked, (ticker, opened, part))
+                self.assertEqual(d["balance"] == [27, -15], marked)
+        finally:
+            gex._book, ex._realtime, ex._open, ex._live_all = keep
+
     def test_live_gex_only_while_the_session_is_open(self):
         from server import exposure as ex
         at = lambda d, h, m: dt.datetime(2026, 12, d, h, m, tzinfo=ET)
@@ -273,8 +345,9 @@ class ExposureLevels(unittest.TestCase):
         self.assertFalse(ex._open(dt.date(2026, 12, 24), at(24, 13, 5)))  # đóng cửa sớm
         on = lambda tk, e, h=11: ex._live_on(tk, dt.date(2026, 12, 23), e, at(23, h, 0))
         self.assertTrue(on("QQQ", dt.date(2026, 12, 31)))
+        self.assertTrue(on("SPY", dt.date(2026, 12, 31)))
         # Nhóm chưa qua 95% thì giữ số cũ: kỳ 7 ngày trở xuống, mọi kỳ, mã khác, và lúc đã đóng cửa.
-        self.assertFalse(on("QQQ", dt.date(2026, 12, 30)) or on("QQQ", None) or on("SPY", dt.date(2026, 12, 31)) or on("QQQ", dt.date(2026, 12, 31), 17))
+        self.assertFalse(on("QQQ", dt.date(2026, 12, 30)) or on("QQQ", None) or on("GLD", dt.date(2026, 12, 31)) or on("QQQ", dt.date(2026, 12, 31), 17))
         listed = [dt.date(2026, 12, d) for d in (23, 24, 28, 29, 30, 31)] + [dt.date(2027, 1, 7), dt.date(2027, 1, 8)]
         self.assertEqual([d.day for d in listed if ex._weekly(d, listed)], [24, 31, 8])
 
@@ -438,7 +511,9 @@ class HeatRules(unittest.TestCase):
         call = np.where(k == 685, 9e8, 1e6)
         frames = [(b[0] + 60, b[4], k, {"gex": (call, -np.where(k == 672, 8e8, 1e6))}, {}) for b in bars]
         q = {"spot": 682.0, "day": day, "at": when, "ticker": "QQQ", "want": 2}
-        keep = gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars
+        keep = gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars, gex.far_ready
+        gex.far_ready = lambda *a: rest_far
+        rest_far = None
         gex._book = lambda t, scope, dead=True: (front, [day], when, dict(q)) if scope == "0dte" else (full, [day, far], when, dict(q))
         gex._frames = lambda *a: (frames, None)
         gex.trtrade.spots, gex.trtrade.bars = (lambda *a: []), (lambda *a: bars)
@@ -449,8 +524,10 @@ class HeatRules(unittest.TestCase):
             plain = gex.heat("QQQ", "all")
             gex.trtrade.spots = lambda *a: [(b[0] + 60 * m, 680.0 + j) for j, b in enumerate(bars) for m in range(5)]
             priced, other = gex.heat("QQQ", "all"), gex.heat("SPY", "all")
+            rest_far = 680.0, np.array([664.0, 690.0]), np.array([-4e9, 1e6])
+            more, spy = gex.heat("QQQ", "all"), gex.heat("SPY", "all")
         finally:
-            gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars = keep
+            gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars, gex.far_ready = keep
         total = np.cumsum(np.nan_to_num(np.array(d["grid"], float)), 0)
         for row, (_, up, dn), bar in zip(total, d["walls"], bars):
             a, b, _ = gex.heat_levels(np.array(d["strikes"]), row, bar[4])
@@ -461,6 +538,41 @@ class HeatRules(unittest.TestCase):
             self.assertEqual(priced[part], plain[part], part)  # bản ước lượng khối lượng không được đụng vào số chính
         self.assertEqual((plain["est"], other["est"]), (None, None))  # chưa có giá từng phút, hoặc mã chưa đo: không ước lượng
         self.assertEqual((len(priced["est"]["walls"]), len(priced["est"]["flips"])), (3, 3))
+        for part in ("grid", "flips"):  # kỳ xa chỉ vào các wall
+            self.assertEqual(more[part], plain[part], part)
+        self.assertEqual([w[2][0] for w in more["walls"]], [664.0] * 3)
+        self.assertEqual([w[2] for w in more["est"]["walls"]], [w[2] for w in more["walls"]])  # có kỳ xa: put wall không dùng ước lượng
+        self.assertEqual(spy["walls"], other["walls"])  # mã chưa đo thì không cộng
+        self.assertEqual([gex.NO_FAR in x["source_note"] for x in (priced, more, spy)], [True, False, False])
+
+    def test_far_part(self):
+        """Phần kỳ xa = bản gộp trừ các kỳ trả riêng cùng mốc; mốc chưa có bản gộp thì sang mốc sau, thiếu một kỳ thì không dùng."""
+        day, a = dt.date(2026, 12, 24), dt.date(2026, 12, 31)
+        until, asks = dt.datetime(2026, 12, 24, 12, 0, tzinfo=ET), []
+        def agg(path, ttl, **q):
+            asks.append(q["minute"])
+            if q["minute"] < "09:45":
+                raise gex.SourceError("trtrade1 báo lỗi 404", gone=True)
+            return {"gex": {"expiry": "all", "ts": q["minute"], "spot": 680.0, "data": [[650, 0, 10.0, -100.0], [655, 0, 5.0, -5.0]]}}
+        def one(ticker, e, d, ask, ttl):
+            return (ask.timestamp(), 680.0, np.array([650.0]), {"gex": (np.array([4.0]), np.array([-30.0]))}) if e == a else lost
+        keep = gex.trtrade._get, gex._table
+        gex.trtrade._get, gex._table = agg, one
+        try:
+            lost = False
+            self.assertIsNone(gex.far_part("THU", day, [day, a], until))
+            self.assertEqual(asks, ["09:35", "09:40", "09:45"])
+            lost = None  # nguồn không có kỳ này: vẫn nằm trong phần kỳ xa
+            s, ks, net = gex.far_part("THU", day, [day, a], until)
+            self.assertEqual((s, ks.tolist(), net.tolist()), (680.0, [650.0, 655.0], [-64.0, 0.0]))
+            gex.far_part("THU", day, [day, a], until)
+            self.assertEqual(asks[3:], ["09:45"])  # có rồi thì không hỏi nữa
+            self.assertIsNone(gex.far_part("THU2", day, [day, a], until.replace(hour=9, minute=41)))  # không hỏi mốc chưa tới
+        finally:
+            gex.trtrade._get, gex._table = keep
+            for box in (gex._far, gex._far_at):
+                for k in [k for k in box if k[0].startswith("THU")]:
+                    del box[k]
 
     def test_held_minutes(self):
         """Phút trtrade1 không chụp thì giữ số phút trước; trống lâu thì để trống; phút cuối không kéo dài thêm."""

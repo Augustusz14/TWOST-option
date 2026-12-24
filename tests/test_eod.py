@@ -45,6 +45,9 @@ class Marks(unittest.TestCase):
 
     def test_one_sided_or_empty(self):
         self.assertIsNone(eod.marks(A(1, 2), A(3, 4), 2)["put_support"])
+        # Delta như Gamma, không giới hạn phía giá (mẫu, đóng cửa 22/12: CR 650 dưới giá, PS 715 trên giá)
+        m = eod.marks(A(650, 670, 715), A(9, 2, -20), 675, "dex")
+        self.assertEqual((m["call_resistance"], m["put_support"], m["gamma_wall"]), (650, 715, 715))
         self.assertEqual(set(eod.marks(A(), A(), 2).values()), {None})
         self.assertEqual(set(eod.marks(A(1, 2), A(0, 0), 2).values()), {None})
 
@@ -157,14 +160,14 @@ const names = (style, d = e) => eodLevels(d, style).map((l) => `${l.name} ${l.pr
 out.all = names({}); out.noZero = names({ zero: false }); out.noRanks = names({ ranks: false }); out.most = [1, 3, 5].map((most) => names({ most }));
 out.gld = names({}, { ...e, lack: "chỉ có 0DTE", call_resistance: null, put_support: null, gamma_flip: null, gamma_wall: null }); out.chex = names({ ranks: false, zero: false }, { ...e, greek: "chex" });
 // vẽ thật: đếm hộp, đường và nhãn
-const paint = (style, busy = [], part = "") => {
-  const r = { box: [], line: [], text: {}, over: false }; let from = null;
-  const g = new Proxy({}, { get: (_, k) => k === "measureText" ? (t) => ({ width: t.length * 6 }) : k === "fillRect" ? (x, y, w, h) => { if (x === 0) { r.box.push(Math.round(h * 100) / 100); if (Object.keys(r.text).length) r.over = true; } }
-    : k === "moveTo" ? (x, y) => { from = [x, y]; } : k === "lineTo" ? (x, y) => { r.line.push([from[0], x, y]); if (Object.keys(r.text).length) r.over = true; } : k === "fillText" ? (t, x, y) => { r.text[t] = [Math.round(x), Math.round(y * 10) / 10]; } : () => {}, set: () => true });
-  r.tags = drawEod(g, e, { left: 0, right: 900, top: 0, bottom: 600, yOf: (p) => (690 - p) * 20 }, { style, busy, part }).map((t) => t.price);
+const paint = (style, part = "") => {
+  const r = { box: [], line: [], ink: {}, text: {}, back: [], over: false }; let from = null, ink = "";
+  const g = new Proxy({}, { get: (_, k) => k === "measureText" ? (t) => ({ width: t.length * 6 }) : k === "fillRect" ? (x, y, w, h) => { if (x === 0) { r.box.push(Math.round(h * 100) / 100); if (Object.keys(r.text).length) r.over = true; } else r.back.push([x, y, w, h]); }
+    : k === "moveTo" ? (x, y) => { from = [x, y]; } : k === "lineTo" ? (x, y) => { r.line.push([from[0], x, y]); r.ink[y] = ink; if (Object.keys(r.text).length) r.over = true; } : k === "fillText" ? (t, x, y) => { r.text[t] = [Math.round(x), Math.round(y * 10) / 10]; } : () => {}, set: (_, k, v) => { if (k === "strokeStyle") ink = v; return true; } });
+  r.tags = drawEod(g, e, { left: 0, right: 900, top: 0, bottom: 600, yOf: (p) => (690 - p) * 20 }, { style, part }).map((t) => t.price);
   return r;
 };
-out.paint = paint({}); e.gamma_flip = 679.8; out.tight = paint({ zero: false, ranks: false }).text; e.gamma_flip = 671.5; out.bare = paint({ lines: false, boxes: false }); out.high = paint({ boxH: 0.2 }).box; out.under = paint({}, [], "lines"); out.over = paint({}, [], "labels"); out.busy = paint({}, [{ y: 200 }]).text; out.edge = paint({}, [{ y: -50 }, { y: 900 }]).text; out.full = paint({}, [186, 193, 200, 207, 214, 221].map((y) => ({ y }))).text;
+out.paint = paint({}); e.gamma_flip = 679.8; out.tight = paint({ zero: false, ranks: false }).text; e.gamma_flip = 671.5; out.bare = paint({ lines: false }); out.boxes = paint({ boxes: true }); out.high = paint({ boxes: true, boxH: 0.2 }).box; out.under = paint({}, "lines"); out.over = paint({}, "labels");
 console.log(JSON.stringify(out));
 """
 
@@ -181,31 +184,33 @@ class Panel(unittest.TestCase):
         cls.out = json.loads(r.stdout)
 
     def test_defaults_match_the_settings_box(self):
-        self.assertEqual([self.out["base"][k] for k in ("greek", "most", "boxH")], ["gex", 20, 0.04])
+        """Đọc trong hộp Settings của mẫu ngày 22/12/2026: Boxes tắt, còn lại bật."""
+        self.assertEqual([self.out["base"][k] for k in ("greek", "most", "boxH", "zero", "ranks", "lines", "boxes", "scale", "status")], ["gex", 20, 0.04, True, True, True, False, True, True])
 
     def test_named_levels_come_first(self):
-        self.assertEqual(self.out["all"], ["CR 680", "PS 630", "GF 671.5", "GW 680", "CR · 0DTE 680", "PS · 0DTE 664", "GW · 0DTE 680", "Γ-3 670", "Γ-5 655", "Γ-6 640"])
-        self.assertEqual(self.out["noRanks"], self.out["all"][:7])
-        self.assertEqual(self.out["noZero"], [*self.out["all"][:4], "Γ-3 670", "Γ-4 664", "Γ-5 655", "Γ-6 640"])
+        self.assertEqual(self.out["all"], ["CR · 0DTE 680", "PS 630", "EOD Flip 671.5", "GW · 0DTE 680", "PS · 0DTE 664", "Γ-3 670", "Γ-5 655", "Γ-6 640"])  # CR và GW mọi kỳ trùng giá với 0DTE: chỉ còn nhãn 0DTE
+        self.assertEqual(self.out["noRanks"], self.out["all"][:5])
+        self.assertEqual(self.out["noZero"], ["CR 680", "PS 630", "EOD Flip 671.5", "GW 680", "Γ-3 670", "Γ-4 664", "Γ-5 655", "Γ-6 640"])
 
     def test_most_lines_counts_prices_not_labels(self):
         one, three, five = self.out["most"]
-        self.assertEqual(one, ["CR 680", "GW 680", "CR · 0DTE 680", "GW · 0DTE 680"])
-        self.assertEqual(three, ["CR 680", "PS 630", "GF 671.5", "GW 680", "CR · 0DTE 680", "GW · 0DTE 680"])
-        self.assertEqual(five, self.out["all"][:8])
+        self.assertEqual(one, ["CR · 0DTE 680", "GW · 0DTE 680"])
+        self.assertEqual(three, ["CR · 0DTE 680", "PS 630", "EOD Flip 671.5", "GW · 0DTE 680"])
+        self.assertEqual(five, self.out["all"][:6])
 
     def test_missing_levels_and_other_greeks(self):
         self.assertEqual(self.out["gld"][:3], ["CR · 0DTE 680", "PS · 0DTE 664", "GW · 0DTE 680"])
         self.assertIn("Γ-3 · 0DTE 670", self.out["gld"])
-        self.assertEqual(self.out["chex"], ["CR 680", "PS 630", "CF 671.5", "CW 680"])
+        self.assertEqual(self.out["chex"], ["CR 680", "PS 630", "EOD Flip 671.5", "CW 680"])
 
     def test_paint(self):
-        """Một đường và một hộp mỗi giá trong khung (680, 671.5, 670, 664), kẻ hết chiều ngang, vẽ trước mọi nhãn; ngoài khung thì không vẽ."""
+        """Một đường mỗi giá trong khung (680, 671.5, 670, 664), kẻ hết chiều ngang, vẽ trước mọi nhãn; ngoài khung thì không vẽ. Boxes mặc định tắt."""
         p = self.out["paint"]
         self.assertEqual({(a, b) for a, b, _ in p["line"]}, {(0, 900)})
-        self.assertEqual({y for *_, y in p["line"]}, {200, 370, 400, 520})
+        self.assertEqual({y for *_, y in p["line"]}, {200.5, 370.5, 400.5, 520.5})
+        self.assertEqual(p["ink"]["200.5"], self.out["base"]["cWall"])  # CR và GW cùng 680: đường màu wall như ảnh mẫu 21/12
         self.assertFalse(p["over"])
-        self.assertEqual((self.out["bare"]["line"], self.out["bare"]["box"]), ([], []))
+        self.assertEqual((p["box"], self.out["bare"]["line"], len(self.out["boxes"]["box"])), ([], [], len(p["line"])))
         self.assertEqual(self.out["bare"]["text"], p["text"])
         self.assertAlmostEqual(max(self.out["high"]), 680 * 0.002 * 20, places=1)
         self.assertEqual(p["tags"], [680, 671.5, 664])
@@ -218,17 +223,16 @@ class Panel(unittest.TestCase):
 
     def test_labels_do_not_overlap(self):
         t = self.out["paint"]["text"]
-        same = sorted(v[0] for k, v in t.items() if v[1] == 200.5)
-        self.assertEqual(len(set(same)), 4)  # bốn nhãn cùng giá 680 xếp cạnh nhau
-        self.assertEqual(self.out["busy"]["CR"], [t["CR"][0], 206.5])  # Heat Tracker có nhãn cùng hàng thì EOD xuống ngay dưới đường
-        self.assertEqual(self.out["busy"]["GF"], t["GF"])
-        self.assertLess(self.out["full"]["CR"][0], t["CR"][0] - 100)  # trên dưới đều kín thì lùi trái
-        self.assertEqual(self.out["edge"], t)  # nhãn gom ở mép khung, xa các mức này
+        self.assertEqual({k for k, v in t.items() if v[1] == 200.5}, {"CR · 0DTE", "GW · 0DTE"})
+        back = [q for q in self.out["paint"]["back"] if q[1] == 192.5]
+        # Số đo trên mẫu: ô cao 16, mép phải cách trục giá 7 px, ô sau cách ô trước 4 px (chữ giả rộng 6 px mỗi ký tự, đệm 5)
+        self.assertEqual(back, [[900 - 7 - 64, 192.5, 64, 16], [900 - 7 - 64 - 4 - 64, 192.5, 64, 16]])
+        self.assertEqual(t["CR · 0DTE"][0], 900 - 7 - 64 + 5)
 
     def test_close_prices_sit_side_by_side(self):
         t = self.out["tight"]
-        self.assertEqual({t["CR"][1], t["GF"][1]}, {200.5, 204.5})
-        self.assertLess(t["GF"][0], t["CR"][0] - 10)
+        self.assertEqual({t["CR"][1], t["EOD Flip"][1]}, {200.5, 204.5})
+        self.assertLess(t["EOD Flip"][0], t["CR"][0] - 10)
 
 
 if __name__ == "__main__":

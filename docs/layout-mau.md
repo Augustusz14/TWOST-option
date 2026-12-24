@@ -64,3 +64,7 @@ Mã nguồn, logo và tên thương hiệu của họ không được chép. Đ�
 - Chú giải indicator bắt đầu cách mép trên chart 30, mỗi dòng 18.
 - Các lớp: lưới Heat Tracker theo strike và thời gian, nét gamma flip tím, GWAP trắng đứt, thanh Exposure và OI × IV
   theo strike, đường EOD levels chạy hết chiều ngang, nhãn mức ngoài khung dồn về mép trên hoặc dưới.
+- Hộp cài đặt Exposure (đọc 24/12/2026): Metric, Session (ô chọn ngày, trống là mới nhất), Expiry, Width 40 đến 320 bước 10, mặc định 140; Style có bốn màu và Output values.
+  Chú giải: "Exposure peak 680.00", chọn một kỳ thì "Exposure expiry 2026-12-23 · 0DTE peak 660.00"; không ghi tên Metric. Mục "Levels" là phần thêm của tool, mặc định tắt.
+- Hộp cài đặt EOD levels: Metric, Most lines 4 đến 24 (mặc định 20), Box height 0,01 đến 0,5 (mặc định 0,04), bốn nút 0DTE levels, Ranked strikes, Lines, Boxes; Style có năm màu.
+  Chú giải cũng không ghi tên Metric.

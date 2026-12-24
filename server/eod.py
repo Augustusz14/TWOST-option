@@ -107,11 +107,11 @@ def flip(ks, net, s):
 
 
 def marks(ks, net, s, greek="gex"):
-    """Bốn mức của một tổng theo strike. GEX: CR dương lớn nhất, PS âm nhất, GW trị tuyệt đối lớn nhất, không giới hạn phía giá.
-    Greek khác dùng quy tắc của trang Exposure."""
+    """Bốn mức của một tổng theo strike. GEX và DEX: CR dương lớn nhất, PS âm nhất, GW trị tuyệt đối lớn nhất, không giới hạn phía giá.
+    DEX theo mẫu ở Replay 16-23/12 (vd 22/12: CR 650, PS 715, nằm sâu trong tiền). CHEX, VEX dùng quy tắc của trang Exposure."""
     if not len(ks) or not np.any(net):
         return dict.fromkeys(("call_resistance", "put_support", "gamma_flip", "gamma_wall"))
-    if greek != "gex":
+    if greek in ("chex", "vex"):
         from .exposure import greek_levels  # exposure gọi file này, nên nạp lúc cần
         g = greek_levels(ks, net, s, greek)
         return {"call_resistance": g["call_resistance"], "put_support": g["put_support"], "gamma_flip": g["flip"], "gamma_wall": g["wall"]}

@@ -15,23 +15,24 @@ export const drawnOn = (S, iv) => { const i = SPANS.indexOf(iv); return i >= SPA
 const KEY = "option-desk:";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(KEY + k)) || {}; } catch { return {}; } };
 const write = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* trình duyệt chặn lưu: vẫn dùng được trong phiên này */ } };
-const BASE = { heat: HEAT, expo: EXPO, eod: EOD };
+// every: đang ở All intervals. Mẫu phân biệt nó với khoảng 1 đến M chọn tay (câu trạng thái khác nhau).
+const BASE = { heat: { ...HEAT, every: true }, expo: { ...EXPO, every: true }, eod: { ...EOD, every: true } };
 // Chỉ nhận khoá còn dùng, để bản lưu cũ không mang theo mục lạ.
 const clean = (id, v) => Object.fromEntries(Object.entries(BASE[id]).map(([k, d]) => [k, typeof v?.[k] === typeof d || k === "n" ? v?.[k] ?? d : d]));
 export const loadSettings = (id) => clean(id, read(id));
 export const saveSettings = (id, v) => write(id, v);
 
 // ---------- Mục của từng tab ----------
-const only = (S, i) => ({ from: SPANS[i], to: SPANS[i] });
+const only = (S, i) => ({ from: SPANS[i], to: SPANS[i], every: false });
 // Mẫu ghi khung bằng mã của chart: "1", "5", "60", "240", "D", "M" (đã thấy 1, 5, 60, 240, D, M); ô From/To vẫn ghi 1h, 4h.
 // 2h, 3h (120, 180), W chưa thấy, theo cùng cách ghi.
 const CODE = { "1m": "1", "2m": "2", "3m": "3", "5m": "5", "10m": "10", "15m": "15", "30m": "30", "45m": "45", "1h": "60", "2h": "120", "3h": "180", "4h": "240", D: "D", W: "W", M: "M" };
 function visibility(S, iv) {
-  const i = Math.max(0, SPANS.indexOf(iv)), all = S.from === SPANS[0] && S.to === SPANS.at(-1);
+  const i = Math.max(0, SPANS.indexOf(iv)), all = S.every !== false && S.from === SPANS[0] && S.to === SPANS.at(-1);
   const state = all ? "Currently drawn on every interval." : `Currently drawn on ${CODE[S.from]} to ${CODE[S.to]}.`;
   return [
     { rows: [["select", "from", "From", SPANS.map((x) => [x, x])], ["select", "to", "To", SPANS.map((x) => [x, x])]] },
-    { quick: [["Current interval and above", { from: iv, to: SPANS.at(-1) }], ["Current interval and below", { from: SPANS[0], to: iv }], ["Current interval only", only(S, i)], ["All intervals", { from: SPANS[0], to: SPANS.at(-1) }]], state },
+    { quick: [["Current interval and above", { from: iv, to: SPANS.at(-1), every: false }], ["Current interval and below", { from: SPANS[0], to: iv, every: false }], ["Current interval only", only(S, i)], ["All intervals", { from: SPANS[0], to: SPANS.at(-1), every: true }]], state },
   ];
 }
 const palette = [["select", "colours", "Colours", [...Object.entries(THEMES).map(([k, t]) => [k, t[0]]), ["custom", "Custom colour"]]], ["color", "pos", "Positive"], ["color", "neg", "Negative"]];
@@ -43,7 +44,7 @@ const FORMS = {
     tabs: (S, x) => ({
       Inputs: [{ rows: [["select", "greek", "Greek", GREEKS]] },
         { head: "Show", all: true, cols: 3, toggles: [["w1", "Wall 1 · CR / PS"], ["w2", "Wall 2"], ["w3", "Wall 3"], ["flip", "Flip"], ["gwap", "GWAP"]] },
-        { head: "Estimate", cols: 1, toggles: [["estVol", "Ước lượng khối lượng (chỉ QQQ)"]], state: "Số ước lượng, chưa đạt 95%. Khớp Quantdecay ở khung 1m, 10 phiên: Call Resistance 77%, Put Support 74%, Flip 72%. Tắt nút: 70%, 72%, 50%." }],
+        { head: "Estimate", cols: 1, toggles: [["estVol", "Ước lượng khối lượng (chỉ QQQ)"]], state: "Số ước lượng, chưa đạt 95%. Khớp Quantdecay ở khung 1m, 13 phiên: Call Resistance 77%, Put Support 84%, Flip 78%. Tắt nút: 66%, 77%, 50%." }],
       Style: [{ head: "Look", rows: [["select", "type", "Type", [["line", "Line"], ["dots", "Dots"], ["surface", "Surface (Universal)"]]],
         ...(S.type === "dots" ? [["select", "n", "Number of strikes", [[5, "5"], [10, "10"], ["all", "All"]]], ["select", "show", "Labels show", [["value", "Value"], ["peak", "% of peak"]]], ["select", "at", "Labels at", [["right", "Right edge"], ["last", "Last candle"], ["left", "Left edge"]]]] : []),
         ...palette,
@@ -61,7 +62,7 @@ const FORMS = {
   expo: {
     title: "Exposure",
     tabs: (S, x) => ({
-      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 600, 10]] },
+      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 320, 10]] },
         // Mẫu không có mục này; tắt thì vẽ như cũ: thanh và vạch flip.
         { head: "Show", cols: 1, toggles: [["levels", "Levels: CR, PS, flip, wall"]] }],
       Style: [{ head: "Colours", pairs: [[["pos", "Positive"], ["neg", "Negative"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
@@ -71,19 +72,20 @@ const FORMS = {
   eod: {
     title: "EOD levels",
     tabs: (S, x) => ({
-      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["number", "most", "Most lines", 1, 28, 1], ["number", "boxH", "Box height (% of price)", 0.01, 0.5, 0.01]] },
+      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["number", "most", "Most lines", 4, 24, 1], ["number", "boxH", "Box height (% of price)", 0.01, 0.5, 0.01]] },
         { head: "Show", all: true, cols: 2, toggles: [["zero", "0DTE levels"], ["ranks", "Ranked strikes"], ["lines", "Lines"], ["boxes", "Boxes"]] }],
-      Style: [{ head: "Colours", rows: [["color", "cRank", "Ranked strikes"]], pairs: [[["cCall", "Call resistance"], ["cPut", "Put support"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
+      Style: [{ head: "Colours", pairs: [[["cCall", "Call resistance"], ["cPut", "Put support"]], [["cFlip", "Gamma flip"], ["cWall", "Gamma wall"]], [["cRank", "Ranked strikes"]]] }, output],
       Visibility: visibility(S, x.iv),
     }),
   },
 };
 
 // Đổi một mục, kèm các mục đi theo nó
-function change(id, S, k, v) {
+export function change(id, S, k, v) {
   const n = { ...S, [k]: v };
-  if (k === "colours" && THEMES[v]) [, n.pos, n.neg] = THEMES[v];
+  if (k === "colours" && THEMES[v]) { [, n.pos, n.neg, n.cFlip] = THEMES[v]; n.cCall = n.pos; n.cPut = n.neg; } // mẫu đổi luôn màu wall và flip
   if ((k === "pos" || k === "neg") && "colours" in S) n.colours = "custom";
+  if (k === "from" || k === "to") n.every = false;
   if (k === "from" && SPANS.indexOf(n.to) < SPANS.indexOf(v)) n.to = v;
   if (k === "to" && SPANS.indexOf(n.from) > SPANS.indexOf(v)) n.from = v;
   return n;
@@ -99,15 +101,16 @@ export function openSettings(host, id, value, x, { onChange, onClose, tab = "Inp
   const set = (k, v, redraw) => apply(change(id, S, k, v), redraw);
   const undo = (keys, label) => h("button", { type: "button", class: "undo", "data-k": "undo-" + keys[0], "aria-label": label, title: "Follow the chart", html: icon.undo, onclick: () => {
     const n = { ...S }, th = THEMES[n.colours] || THEMES.theme;
-    for (const k of keys) n[k] = !("colours" in BASE[id]) ? BASE[id][k] : k === "pos" ? th[1] : k === "neg" ? th[2] : BASE[id][k];
+    const at = { pos: 1, neg: 2, cCall: 1, cPut: 2, cFlip: 3 };
+    for (const k of keys) n[k] = "colours" in BASE[id] && at[k] ? th[at[k]] : BASE[id][k];
     if ((keys[0] === "pos" || keys[0] === "neg") && "colours" in BASE[id]) { const t = Object.entries(THEMES).find(([, q]) => q[1] === n.pos && q[2] === n.neg); n.colours = t ? t[0] : "custom"; }
     apply(n);
   } });
   const swatch = (k, label) => h("input", { type: "color", value: S[k], "data-k": k, "aria-label": label, oninput: (e) => set(k, e.target.value, false), onchange: () => draw() });
   const row = ([kind, k, label, a, b, c, fmt = pc]) => {
-    // Ngày phiên gõ dạng YYYY-MM-DD, trống là phiên mới nhất; nhận khi Enter hoặc rời ô, sai dạng thì ô báo đỏ và giữ giá trị cũ.
-    if (kind === "date") return h("div", { class: "line" }, h("span", { text: label }), h("input", { type: "text", class: "opt", inputmode: "numeric", placeholder: "YYYY-MM-DD", maxlength: 10, autocomplete: "off", value: S[k], "data-k": k, "aria-label": label,
-      onchange: (e) => { const v = e.target.value.trim(), ok = v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T12:00:00Z")); e.target.setAttribute("aria-invalid", String(!ok)); if (ok) set(k, v, false); } }));
+    // Ngày phiên: ô ngày của trình duyệt như mẫu, trống là phiên mới nhất, không quá hôm nay theo giờ New York. Đang gõ dở năm (0002, 0020) thì chưa nhận.
+    if (kind === "date") { const max = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }); return h("div", { class: "line" }, h("span", { text: label }), h("input", { type: "date", class: "opt", max, value: S[k], "data-k": k, "aria-label": label,
+      onchange: (e) => { const v = e.target.value, ok = v === "" || (v >= "2000-01-01" && v <= max); e.target.setAttribute("aria-invalid", String(!ok)); if (ok && v !== S[k]) set(k, v, false); } })); }
     // Số: áp dụng ngay khi gõ trong khoảng; rời ô với số ngoài khoảng thì kẹp vào khoảng.
     if (kind === "number") return h("div", { class: "line" }, h("span", { text: label }), h("input", { type: "number", class: "opt", min: a, max: b, step: c, value: S[k], "data-k": k, "aria-label": label,
       oninput: (e) => { const v = +e.target.value; if (e.target.value !== "" && v >= a && v <= b) set(k, v, false); },

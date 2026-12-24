@@ -10,12 +10,12 @@ Số cuối cùng trên màn hình của mình còn phụ thuộc ô số tính 
 
 | Nút | Tác động | Phép tính bên dưới | Khớp |
 |---|---|---|---|
-| Greek: GEX, DEX, VEX, CHEX | Đổi lưới màu | Mỗi ô là tổng theo strike của mọi kỳ hạn. GEX = gamma × số hợp đồng × 100 × giá² × 1%, put mang dấu âm. DEX theo delta, VEX theo vanna, CHEX theo charm. Các mức vẫn tính từ GEX | GEX: xem mục 6. DEX, VEX, CHEX chưa chấm |
+| Greek: GEX, DEX, VEX, CHEX | Đổi lưới màu | Mỗi ô là tổng theo strike của mọi kỳ hạn. GEX = gamma × số hợp đồng × 100 × giá² × 1%, put mang dấu âm. DEX theo delta, VEX theo vanna, CHEX theo charm. Các mức vẫn tính từ GEX | GEX: xem mục 6. Đúng màu (dương hay âm) trên 23/12, 24 strike × 390 phút: GEX 77,5% (bật ước lượng 95,5%), DEX 81,4%, VEX 100%, CHEX 99,7%. Độ sáng chưa đạt: 59 đến 79% |
 | Wall 1 · CR/PS | Hiện hoặc ẩn hai mức chính | Cộng dồn GEX từng strike từ 09:30 tới cột đang xem, theo cột của khung đang mở. CR là strike dương nhất, PS là strike âm nhất | Quy tắc 5m: 234/234 cột. 1m: xem mục 5 |
-| Wall 2, Wall 3 | Hiện hoặc ẩn mức hạng 2, 3 | Các hạng kế tiếp của cùng bảng cộng dồn, bỏ strike nằm sát (±1) một mức đã chọn | Mới đối chiếu bằng mắt trên ảnh, chưa chấm |
-| Flip | Hiện hoặc ẩn đường tím và nhãn GAMMA FLIP | Chỗ GEX cộng dồn đổi dấu, gần giá đóng của cột nhất, xét cả hai chiều. Số hiện ra = (3 × cột này + 2 × cột trước + 1 × cột trước nữa) / 6. Để trống khi chỗ đổi dấu cách giá quá 0,684% | Quy tắc 5m: 198/200 cột có số |
+| Wall 2, Wall 3 | Hiện hoặc ẩn mức hạng 2, 3 | Các hạng kế tiếp của cùng bảng cộng dồn, bỏ strike nằm sát (±1) một mức đã chọn | Quy tắc 1m, so với nhãn đọc từ Replay, 153 đến 164 lượt mỗi loại: call 2 là 95,6%, call 3 là 97,4%, put 2 là 98,2%, put 3 là 98,7%. 5m chưa chấm |
+| Flip | Hiện hoặc ẩn đường tím và nhãn GAMMA FLIP | Chỗ GEX cộng dồn đổi dấu, gần giá đóng của cột nhất, xét cả hai chiều. Số hiện ra = (3 × cột này + 2 × cột trước + 1 × cột trước nữa) / 6. Để trống khi chỗ đổi dấu cách giá quá 0,684%. Khung 1m còn một quy tắc giữ, xem mục 5 | Quy tắc 5m: 198/200 cột có số. 1m: xem mục 5 |
 | GWAP | Đường trắng, mặc định tắt | Giá trung bình theo gamma × khối lượng từng hợp đồng | GWAP thật không vẽ được: trtrade1 không có khối lượng từng hợp đồng. Khi bật, tool vẽ "GWAP est." ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm |
-| Ước lượng khối lượng | Nút ở Settings, mục Estimate, mặc định tắt. Bật thì tên mức có thêm "est." | CR, PS, wall 2, 3, flip tính thêm khối lượng 0DTE suy từ đường giá (`volume_est`) | **Chưa đạt 95%.** Chỉ QQQ. Khung 1m, 10 phiên để riêng: CR 76,8, PS 73,9, flip 71,5% (tắt: 69,7, 71,7, 49,7%). Có phiên kém hơn khi tắt: 14/12 PS từ 99 xuống 70%. Lưới và thẻ Gamma regime không đổi theo nút |
+| Ước lượng khối lượng | Nút ở Settings, mục Estimate, mặc định tắt. Bật thì tên mức có thêm "est." | CR, PS, wall 2, 3, flip tính thêm khối lượng 0DTE suy từ đường giá (`volume_est`) | **Chưa đạt 95%.** Chỉ QQQ. Khung 1m, 13 phiên 08 tới 24/12: CR 77, PS 84, flip 78% (tắt: 66, 77, 50%). Put wall chỉ dùng ước lượng khi trtrade1 không có phần kỳ xa (mục 6). Lưới GEX đổi theo nút, lưới DEX, VEX, CHEX và thẻ Gamma regime thì không. Nhân thêm phần ước lượng 1,5 đến 3 lần đều kém hơn (24/12) |
 | All, None | Bật hoặc tắt cả năm nút trên | Không có phép tính | Đạt |
 
 Hộp này **không có** nút chọn kỳ hạn. Mọi thay đổi hiện ngay trên chart khi hộp còn mở; Cancel hoặc Esc trả về cũ.
@@ -48,6 +48,9 @@ hàng sáng của các mức, đường flip hay nhãn.
 | Intensity 0,97 | 100% | 99,4% |
 | Strength 50% | 99,8% | chưa đo |
 
+Khung 1m, đọc trên mẫu 23/12 (Replay, 6 strike × 239 cột): Intensity 0,3 đến 0,97 đúng ẩn hay hiện 96,5 đến 99,9% số ô; Strength 10, 25, 50, 65, 80%
+pha màu đúng tới 3/255 ở 96,2% số ô ngoài đường lưới dọc, phần còn lại chủ yếu là ô bị nến che.
+
 Tỉ lệ ô có màu lệch không quá 5%, chấm bằng đúng hàm `litOf` đang chạy, trên ô số của Quantdecay. Chỉ tính ô sáng thì 16/12 từ 99,0%, 18/12 từ 95,8%.
 
 Chi tiết vẽ, đo trên ảnh:
@@ -71,8 +74,8 @@ Intensity ẩn chấm theo cùng thang hạng với kiểu Line, Strength là đ
 |---|---|---|
 | Number of strikes 5, 10, all | Mỗi cột chỉ giữ N strike lớn nhất trong số ô được hiện | 16/12: 905/905, 907/909, 911/912. 18/12: 5 là 1015/1019, all là 1015/1020 |
 | Hold | Hàng đang được giữ ở cột trước nhân 1/0,7 khi xếp hạng, nên ít nhảy hàng | Tắt Hold, 16/12: 904/904 (5), 908/909 (10) |
-| Labels | Ghi nhãn các hàng của cột cuối | Đúng nội dung |
-| Labels show: value, share | Số tiền ("677 +$1.07B") hoặc phần trăm so với ô lớn nhất ("677 55%") | Đúng nội dung |
+| Labels | Ghi nhãn các hàng của cột cuối. Ô lớn nhất cột (Peak) nằm ngoài khung nhìn thì ghim ở mép, kèm ▲ hoặc ▼; hàng khác ngoài khung thì bỏ | Cách ghi như mẫu. Số thì chưa: 23/12, 1m, Peak đúng strike 21% số phút, bật ước lượng 54% |
+| Labels show: value, share | Số tiền ("677 +$1.07B") hoặc phần trăm so với ô lớn nhất ("677 55%"); Peak luôn ghi số tiền | Đúng nội dung |
 | Labels at: right, newest, left | Nhãn ở mép phải (chân chữ trên tâm hàng 6 px, cao hơn nhãn mức 2 px), cạnh cột mới nhất, hoặc mép trái | Mép phải đo trên ảnh 1m; mép trái suy ra cùng độ cao |
 
 Tính riêng các ô có chấm: 16/12 từ 98,8% trở lên, 18/12 từ 97,5% trở lên. Bảng này chấm trước khi tách ra cỡ chấm thứ
@@ -82,10 +85,11 @@ hai (53,1% đến 62,5%, tìm thấy ngày 22/12 ở khung 1m); khung 5m chưa c
 
 - **Surface**: Quantdecay khoá kiểu này theo gói Universal, nên **không đối chiếu được**. Bản của mình là tự làm: mỗi ô tô kín tới nửa khoảng
   với strike kề. Thanh Opacity của họ chạy 0 đến 0,94, bước 0,02; mặc định 0 hiện là 100%.
-- **Colours**: bộ màu có sẵn hoặc Custom. Mặc định dương #00d4ff, âm #ffb347, flip #a78bfa, GWAP #e8ecf4. Màu của bốn bộ Cyan / amber,
-  Green / red, Green / violet và màu nến là tự chọn, chưa đối chiếu.
+- **Colours**: bộ màu có sẵn hoặc Custom. Mặc định dương #00d4ff, âm #ffb347, flip #a78bfa, GWAP #e8ecf4. Chọn bộ khác thì
+  màu ô, Call walls, Put walls và Flip path cùng đổi (đọc trên mẫu 24/12/2026): Cyan / amber như mặc định; Green / red #00ff9c, #ff4d6d, flip #6ec8ff;
+  Green / violet #3ecf3e, #5f2fd8, flip #ffb84d; màu nến #26a69a, #ef5350, flip #a78bfa. GWAP giữ nguyên.
 - **Labels on price scale**: ghi giá các mức lên trục giá. **Values in status line**: ghi số của cột cuối lên dòng chú giải.
-- **Tab Visibility**: From và To là khung nhỏ nhất và lớn nhất còn vẽ indicator (1m đến M).
+- **Tab Visibility**: From và To là khung nhỏ nhất và lớn nhất còn vẽ indicator (1m đến M). Ngoài khoảng đó dòng chú giải ghi "off on this interval".
 - **Templates**: lưu bộ cài đặt có tên, đặt làm mặc định, hoặc về mặc định gốc. **Ok** giữ, **Cancel** bỏ.
 
 Nhãn các mức, đo trên ảnh: chữ nằm trên đường 4 px, cách mép phải 6 px. Hai nhãn gần hơn 11 px thì nhãn dưới bị đẩy xuống. Mức ngoài khung gom
@@ -94,8 +98,13 @@ mẫu để nó đúng trên đường của mình và đè lên nhãn mờ.
 
 ## 5. Khung 1 phút (M1)
 
-- **Quy tắc mức đúng cả ở M1.** Áp lên lưới M1 thật của Quantdecay (22/12, 09:30 đến 10:04) thì cột cuối ra CR 680, PS 660, flip 669,77, đúng
-  số họ hiện. Mới kiểm một đoạn 35 cột, nên chưa ghi thành tỉ lệ.
+- **Quy tắc mức đúng cả ở M1.** Áp lên lưới M1 của Quantdecay, 10 phiên QQQ 08 đến 21/12, 3.900 phút, so với số đọc từ Replay của họ:
+  CR 97,7%, PS 99,4%.
+- **Flip ở M1 có thêm quy tắc giữ.** Flip chỉ nhảy sang chỗ đổi dấu khác khi chỗ đó gần giá đóng hơn đủ 3 cột liền; chỗ đang theo biến mất thì
+  nhảy ngay. Khớp 98,6% số phút (sai số 0,25), từng phiên từ 96,2%. Quy tắc tìm ra khi nhìn phiên 11 và 16/12; 8 phiên còn lại đạt 98,5%. Cách cũ,
+  luôn lấy chỗ gần nhất, chỉ đạt 91,8%. Khung 5m thì chờ 1 cột, tức như cách cũ (16, 18, 21/12: 234/234 cột). Khung 2m, 3m và mã khác QQQ: **chưa đo**.
+  Trên ô tính từ trtrade1, flip M1 mới từ 49,5% lên 52,8%, **chưa đạt 95%**. Quy tắc này vào server và
+  file TradingView ngày 24/12/2026. File TradingView so với server: 12 bộ số trọn phiên khung 1m, flip khớp từ 95,6% (trước khi thêm: từ 77,7%).
 - **Cột thiếu.** trtrade1 chụp khoảng 70 giây một lần, nên trong phiên có phút không có ảnh (22/12: 7 trên 35 phút). Hỏi đúng phút đó thì nguồn
   trả ảnh của phút liền trước. Bản của mình làm như vậy và ghi các phút đó ở `held_minutes`. Phiên đã đóng thì đủ 390 phút.
 - **M1 và 5m cho mức khác nhau.** Mức cộng theo cột, mà ô của cột ngắn thưa hơn, nên chỉ so hai bên khi cùng một khung.
@@ -120,8 +129,9 @@ mẫu để nó đúng trên đường của mình và đè lên nhãn mờ.
 | N = all | 99,6% (258 ô) | 95,3% |
 
 - Cỡ và độ đậm của chấm được chỉnh trên chính các ảnh N = 10 và all, nên hai cột "đúng cả cỡ chấm" đó chưa phải phép thử độc lập.
-- N = 5 lệch gốc ở một phút, 09:36: mẫu bỏ hàng 660 và giữ 700, quy tắc Hold của mình thì ngược lại, rồi kéo sang 09:37. Chưa rõ vì sao.
-- Strength khác 1 ở M1: chưa đo. Dots tắt Hold ở M1: chưa đo.
+- N = 5 lệch gốc ở một phút, 09:36: mẫu bỏ hàng 660 và giữ 700, quy tắc Hold của mình thì ngược lại, rồi kéo sang 09:37. Chưa rõ vì sao. Ngày 24/12
+  đã thử chín thứ tự xếp hàng giữ khác trên cùng ảnh, không cách nào hơn (N = 5 tối đa 342/352, N = 10 tối đa 347/352, bằng quy tắc đang chạy).
+- Dots tắt Hold ở M1: chưa đo.
 
 ## 6. Vì sao số trên màn hình chưa đạt 95%
 
@@ -129,7 +139,7 @@ Phép tính sau ô đã khớp. Chỗ lệch là **giá trị từng ô**. 10 ph
 
 | | CR | PS | Flip | Wall 2, 3 |
 |---|---|---|---|---|
-| Khớp với Quantdecay | 69,7% | 71,7% | 49,7% | 27 đến 49% |
+| Khớp với Quantdecay | 69,7% | 71,7% | 49,7%, đo trước khi có quy tắc giữ (mục 5) | 27 đến 49% |
 | Kết luận | chưa đạt | chưa đạt | chưa đạt | chưa đạt |
 
 Đã biết:
@@ -140,6 +150,13 @@ Phép tính sau ô đã khớp. Chỗ lệch là **giá trị từng ô**. 10 ph
 - trtrade1 không có khối lượng hay lệnh khớp của từng hợp đồng, nên hai phần trên không tính được từ nguồn này. Mình không đưa số đoán vào server.
 - trtrade1 có greek theo strike của 12 trên 16 kỳ hạn QQQ (22/12). GLD chỉ có 0DTE. Phiên cũ thiếu kỳ, nên `python -m tools.save_gex` lưu lại
   GEX từng kỳ của ngày đang mở vào `data/ours/gex-ky-han/`.
+- **Kỳ xa (25/12):** trtrade1 trả riêng 12 tới 13 kỳ, nhưng bản gộp mọi kỳ của nó còn các kỳ xa hơn. Phần đó lấy bằng bản gộp trừ các kỳ trả riêng cùng giờ
+  (`far_part`), cộng 0,5 lần vào CR, PS, wall 2, 3; không vào ô lưới và flip. Tắt ước lượng, 10 phiên: PS từ 67 lên 89%, không phiên nào kém đi, phần tăng nằm ở
+  22, 23 và 24/12; CR từ 56 lên 59%, riêng 17/12 CR từ 72 xuống 28%. Hệ số 0,5 chọn trên chính 10 phiên này; để riêng từng phiên thì PS 81 tới 88%. Chỉ QQQ.
+  Vì ô lưới không cộng phần này, cộng dồn các ô trên màn hình không còn ra đúng CR, PS nữa.
+- Ngày 24/12 ô của mẫu ở strike 650 vọt lên khoảng 5 phút một lần, lúc đó gần bằng tổng mọi kỳ của trtrade1. Có vẻ mẫu chỉ hiện các kỳ xa ở những phút đó.
+- Bản gộp của trtrade1 còn lẫn các kỳ sau 16/04 mà mẫu không cộng: ngày 24/12 phần put kỳ xa của trtrade1 là -1.407 triệu, của mẫu -879 triệu. Đây có thể là một
+  lý do hệ số phải nhỏ hơn 1.
 - Hiệu chỉnh strike bội số 5 đã bỏ khỏi Heat Tracker ngày 22/12: bật thì chỉ còn 65,8 / 54,7 / 39,6%. Bảng Exposure vẫn dùng vì ở đó nó làm lệch ít hơn.
 
 ## 7. Chín indicator còn lại: đã đọc nút, chưa đối chiếu từng phút
@@ -148,9 +165,9 @@ Mười hộp Settings có chung ba tab, chân hộp (Templates, Cancel, Ok), ha
 
 | Indicator | Nút riêng | Bên dưới (phần ghi "suy ra" là chưa chứng minh) |
 |---|---|---|
-| EOD levels | Metric; Most lines 20; Box height 0,04% giá; 0DTE levels, Ranked strikes, Lines, Boxes | Suy ra: các mức Exposure của phiên trước, đứng yên cả ngày |
+| EOD levels | Metric; Most lines 20; Box height 0,04% giá; 0DTE levels, Ranked strikes, Lines, Boxes | Các mức lúc đóng cửa phiên trước, đứng yên cả ngày; độ khớp của từng mức ghi ở `source_note` của server. Mặc định đọc trong hộp của mẫu 22/12: Boxes tắt, còn lại bật. Hình đo trên ảnh mẫu 21/12 và Replay 23/12: đường 1 px hết chiều ngang, nằm dưới nến; nhãn 11 px trong ô tối cao 16, mép phải cách trục giá 7 px; CR cam, PS xanh lá, "EOD Flip" `#3f8cff`, GW đỏ, strike xếp hạng xám. Mức cùng loại của mọi kỳ và 0DTE trùng giá thì chỉ còn nhãn "· 0DTE". Chú giải ghi bốn mức đầu tiên có số (suy từ hai phiên). Chưa đo: độ đậm khi bật Boxes, tên flip của 0DTE và của greek khác |
 | Expected range | Width 1σ; Middle line; Shading | Giá 09:30 × IV ATM kỳ gần nhất lúc đóng cửa hôm trước / √252 (kiểm ở phiên 21/12), không đổi trong ngày |
-| Exposure | Metric; Session; Expiry; Width 140; Levels (riêng của tool, mặc định bật: kẻ và ghi nhãn CR, PS, flip, wall) | Greek theo strike của phiên và kỳ đã chọn |
+| Exposure | Metric; Session; Expiry; Width 140; Levels (riêng của tool, mặc định tắt: kẻ ngang cả chart và ghi nhãn CR, PS, flip, wall) | Greek theo strike của phiên và kỳ đã chọn. Hình đo trên mẫu 23/12, Width 140: dải rộng 128 px cách mép phải 10 px, trục ở giữa, cột dài 2 đến 60 px, vạch nét đứt 5-4, CR ở nửa dương, PS ở nửa âm. Width khác chưa đo. Chú giải chỉ ghi "peak 680.00" như mẫu; nguồn có mấy kỳ và vì sao flip trống nằm ở chú thích của dòng. Nguồn chỉ giữ một ảnh mới nhất, nên Replay chưa tới phút của ảnh thì không vẽ |
 | Open interest | Expiry gần nhất, 0DTE hoặc kỳ hai; Width 120 | OI call và put theo strike, đứng yên trong phiên |
 | OI × IV | Như trên, Width 140 | Thêm đường IV theo strike |
 | Heat ladder | Measure (net, call hoặc put của từng greek, OI, Premium, Volume, IV, giá); Expiries 0DTE đến 60 ngày; Width 30 đến 320 | Bảng strike × kỳ hạn. Premium, Volume, Trade Count cần khối lượng: trtrade1 không có |

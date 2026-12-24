@@ -28,6 +28,7 @@ MODES = ("live", "oi", "volume")
 FLOW_SHARE = 0.06   # phần khối lượng trong ngày cộng vào OI của option ngoài tiền kỳ 0DTE
 FLIP_WINDOW = 0.015  # flip của DEX, VEX, CHEX: chỉ nhận trong 1,5% quanh giá (chưa đối chiếu lại); GEX dùng cửa sổ dưới
 HEAT_FLIP_WINDOW = 0.00684  # riêng Heat Tracker: 11 phiên ghi từng phút, mẫu còn hiện ở 0,682% và để trống từ 0,686% quanh giá
+HEAT_FLIP_HOLD = 3  # phút: flip chỉ nhảy sang chỗ đổi dấu khác khi chỗ đó gần giá hơn đủ ngần này phút liền (đo ở khung 1m và 5m)
 HEAT_FLIP_WEIGHTS = (3, 2, 1)  # flip hiện ra là trung bình có trọng số của cột này và hai cột trước
 # Khối lượng 0DTE ƯỚC LƯỢNG từ đường giá (volume_est), chỉ QQQ và chỉ cho nút "Ước lượng khối lượng", mặc định tắt. Mỗi bộ:
 # (hợp đồng mỗi phút, độ rộng theo điểm, hệ số strike lẻ 5, hệ số strike chia hết 10, hệ số phía put). Ra từ data/ours/vol-thu/tim3.py.
@@ -38,8 +39,13 @@ EST_CONFIGS = ((25.639, 7.774, 2.099, 3.591, 1.237), (32.881, 6.402, 1.551, 3.88
               (23.142, 6.64, 1.942, 6.333, 1.163), (41.404, 3.099, 1.512, 2.275, 1.018), (36.26, 4.618, 3.902, 1.762, 1.036),
               (27.459, 12.328, 3.846, 3.694, 1.191), (32.649, 3.431, 2.306, 2.251, 1.3), (34.359, 3.241, 1.426, 3.927, 1.276),
               (28.801, 4.884, 2.146, 5.376, 1.038), (36.016, 5.616, 1.271, 1.682, 1.06), (26.04, 5.329, 2.399, 3.365, 1.138))
-EST_NOTE = "Ước lượng khối lượng: suy từ đường giá, chưa đạt 95%. QQQ 1m, 10 phiên để riêng: CR 77, PS 74, flip 72% (tắt: 70, 72, 50%)"
+EST_NOTE = "Ước lượng khối lượng: suy từ đường giá, chưa đạt 95%. QQQ 1m, 13 phiên: CR 77, PS 84, flip 78% (tắt: 66, 77, 50%)"
 SCOPES = {"0dte": 1, "week": 5, "all": 18}
+# Phần kỳ xa mà trtrade1 không trả riêng (far_part) được cộng vào CR, PS, wall 2 và 3 với hệ số này; ô lưới và flip không cộng.
+# Mẫu chỉ hiện các kỳ đó khoảng 5 phút một lần, nên không cộng đủ. Hệ số chọn trên 10 phiên QQQ khung 1m (11 tới 24/12/2026).
+FAR_TICKERS = ("QQQ",)
+FAR_SHARE = 0.5
+NO_FAR = "Chưa có phần kỳ xa của trtrade1 (đang tải, hoặc phiên này không có), nên CR, PS và các wall có thể lệch nhiều hơn"
 HEAT_ROWS = 120  # Quantdecay luôn ghi "grid 120×C": 120 strike gần giá nhất (đọc 21/12/2026)
 HEAT_MINUTES = (1, 2, 3, 5, 10, 15, 30, 45, 60, 120, 180)  # cột theo khung biểu đồ, tính từ 09:30; mẫu tắt Heat Tracker ở 4h và D
 NO_VOLUME = "trtrade1 không có khối lượng từng hợp đồng"
@@ -96,6 +102,7 @@ def implied_oi(sign, k, f, s, t, iv, value_gex, value_dex):
 
 
 _missing, _tables, _busy = {}, {}, set()
+_far, _far_at, _far_wait = {}, {}, {}  # (mã, phiên) -> phần kỳ xa đã có, mốc giờ sẽ hỏi tiếp, lúc được thử lại
 
 
 def _table(ticker, exp, day, ask, ttl):
@@ -393,6 +400,11 @@ def frame_unit(frame, ks, s):
     return np.where((ks >= k[0]) & (ks <= k[-1]), 100 * gamma(s, ks, 1.0, np.maximum(np.interp(ks, *got), 1e-4)) * s * s * 0.01, 0)
 
 
+def est_cell(frame, ks, s, calls, puts):
+    """Phần cộng vào ô lưới GEX cho số hợp đồng 0DTE ước lượng: `calls` ở strike trên giá, `puts` ở strike từ giá trở xuống."""
+    return frame_unit(frame, ks, s) * np.where(ks > s, calls, -puts)
+
+
 def volume_est(ks, prices):
     """Số hợp đồng 0DTE cộng thêm ƯỚC LƯỢNG, luỹ kế từ 09:30: (phía call, phía put), mỗi cái là ma trận phút x strike.
     Mỗi phút cộng một lượng giảm theo khoảng cách từ strike tới giá phút đó, strike tròn nhiều hơn; trung bình của EST_CONFIGS.
@@ -409,12 +421,85 @@ def volume_est(ks, prices):
     return call / len(EST_CONFIGS), put / len(EST_CONFIGS)
 
 
+def far_part(ticker, day, exps, until):
+    """(giá lúc chụp, strike, GEX ròng) của các kỳ trtrade1 không trả riêng: bản gộp mọi kỳ trừ các kỳ trong `exps` lấy cùng mốc.
+    Dùng bản gộp đầu tiên của phiên cho cả ngày, vì phần này gần như đứng yên (24/12/2026, strike 650: -369 triệu lúc 09:33, -351 triệu
+    lúc 11:55). Chưa có thì trả None; lần gọi sau tìm tiếp từ mốc đang dở, mỗi lần tối đa 6 mốc 5 phút."""
+    k = (ticker, day)
+    if k in _far:
+        return _far[k]
+    for _ in range(6):
+        ask = _far_at.get(k) or dt.datetime.combine(day, dt.time(9, 35), ET)
+        if ask > until or ask.time() > dt.time(16):
+            return None
+        q = dict(ticker=ticker, date=day.isoformat(), minute=f"{ask:%H:%M}", expiry="all", band=trtrade.BAND)
+        try:
+            g = trtrade._get("gex", 600, **q)["gex"]
+        except SourceError as e:
+            if not e.gone:
+                return None
+            g = {}
+        if g.get("expiry") == "all" and g.get("data"):
+            with ThreadPoolExecutor(4) as ex:
+                part = list(ex.map(lambda e: _table(ticker, e, day, ask, 600), exps))
+            if any(p is False for p in part):  # lỗi tạm thời: thiếu một kỳ thì phần còn lại sai, lần sau làm lại
+                return None
+            rows = {float(r[0]): (r[2] or 0) + (r[3] or 0) for r in g["data"]}
+            at = trtrade._stamp(day, g["ts"])
+            if all(abs(p[0] - at) <= 600 for p in part if p):
+                for p in filter(None, part):
+                    for x, v in zip(p[2], p[3]["gex"][0] + p[3]["gex"][1]):
+                        if x in rows:
+                            rows[x] -= v
+                ks = np.array(sorted(rows))
+                for old in [x for x in _far if x[0] == ticker]:
+                    _far.pop(old)
+                _far[k] = float(g["spot"]), ks, np.array([rows[x] for x in ks])
+                return _far[k]
+        _far_at[k] = ask + dt.timedelta(minutes=5)
+    return None
+
+
+def far_ready(ticker, day, exps, now):
+    """Phần kỳ xa nếu đã tải xong, không thì None và tải ở nền (khoảng 20 lượt hỏi, một lần mỗi phiên). Chưa được thì một phút sau thử lại."""
+    k, job = (ticker, day), ("far", ticker, day)
+    if k not in _far and job not in _busy and time.time() >= _far_wait.get(k, 0):
+        def load():
+            try:
+                far_part(ticker, day, exps, now)
+            finally:
+                _far_wait[k] = time.time() + 60
+                _busy.discard(job)
+        _busy.add(job)
+        threading.Thread(target=load, daemon=True).start()
+    return _far.get(k)
+
+
 def heat_levels(ks, total, s):
     """(call walls, put walls, chỗ đổi dấu gần giá nhất) của Heat Tracker. `total` là GEX ròng mọi kỳ hạn cộng dồn từ
     09:30 qua các cột của khung đang mở, nên mức ở khung 1m và 5m khác nhau. Không giới hạn phía trên hay dưới giá.
     Chỗ đổi dấu ở đây chưa làm mượt, chưa xét khoảng cách: heat_flip làm hai việc đó."""
     x = turns(ks, total)
     return ranked(ks, total), ranked(ks, -total), float(x[np.argmin(np.abs(x - s))]) if len(x) else math.nan
+
+
+def follow_turn(x, s, hold, need):
+    """Chỗ đổi dấu mà flip đang theo. `x`: mọi chỗ đổi dấu của cột (turns), `s`: giá, `hold`: danh sách rỗng, hàm tự nhớ giữa các cột.
+    Chỗ khác gần giá hơn phải đứng đó đủ `need` cột liền thì flip mới nhảy sang; chỗ đang theo biến mất thì nhảy ngay. Trên lưới của mẫu:
+    khung 1m, 10 phiên, need = 3 khớp 98,6% số phút (chọn chỗ gần nhất: 91,8%); khung 5m, need = 1 khớp 234/234 cột (data/ours/flip-1m)."""
+    if not len(x):
+        return math.nan
+    near = float(x[np.argmin(np.abs(x - s))])
+    if hold:
+        now, rival, run = hold
+        stay = float(x[np.argmin(np.abs(x - now))])
+        if abs(stay - now) <= 1 and near != stay:
+            run = run + 1 if run and abs(near - rival) <= 1 else 1
+            if run < need:
+                hold[:] = stay, near, run
+                return stay
+    hold[:] = near, math.nan, 0
+    return near
 
 
 def heat_flip(raw, s):
@@ -466,9 +551,13 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
     show = np.searchsorted(fks, ks)
     sum_ks = np.unique(np.concatenate([full["k"], fks]))
     total = np.zeros(len(sum_ks))
+    need, hold, hold2 = max(1, math.ceil(HEAT_FLIP_HOLD / minutes)), [], []
     minute_at = np.array([t for t, _ in points])
+    far = far_ready(ticker, today, _all, dt.datetime.now(ET)) if ticker in FAR_TICKERS and points else None
+    far_net = np.interp(sum_ks, far[1], far[2]) * np.isin(sum_ks, far[1]) if far else np.zeros(len(sum_ks))
+    far_sum = np.zeros(len(sum_ks))
     guess = volume_est(sum_ks, [p for _, p in points]) if ticker in EST_TICKERS and f0 == today and points else None
-    total2, raw2, est = np.zeros(len(sum_ks)), [], {"flips": [], "walls": [], "note": EST_NOTE} if guess else None
+    total2, raw2, est = np.zeros(len(sum_ks)), [], {"flips": [], "walls": [], "grid": [], "note": EST_NOTE} if guess else None
     for j, x in enumerate(live):
         # Nến cuối chưa đóng: dùng giờ của số mới nhất, nhưng không sớm hơn đầu nến.
         last = j == len(live) - 1
@@ -490,7 +579,9 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
         grid.append(vol._list(cell, 0))
         ak, ac, ap = _all_sides(full, front, f0, px, when, fr, "gex", nowf)
         total[np.searchsorted(sum_ks, ak)] += ac + ap
-        up, dn, turn = heat_levels(sum_ks, total, px)
+        far_sum += far_net * (px / far[0]) ** 2 if far else 0
+        up, dn, _ = heat_levels(sum_ks, total + FAR_SHARE * far_sum, px)
+        turn = follow_turn(turns(sum_ks, total), px, hold, need)
         raw.append(turn)
         flips.append([x[0], vol._r(heat_flip(raw, px), 2), vol._r(turn, 3)])  # [giờ, số hiện ra, chỗ đổi dấu chưa làm mượt]
         wall_path.append([x[0], up, dn])
@@ -498,7 +589,12 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
             m = int(np.searchsorted(minute_at, end)) - 1
             total2[np.searchsorted(sum_ks, ak)] += ac + ap
             total2 += frame_unit(fr, sum_ks, px) * np.where(sum_ks > px, guess[0][m], -guess[1][m])
-            up, dn, turn = heat_levels(sum_ks, total2, px)
+            if greek == "gex":  # DEX, VEX, CHEX: cộng ước lượng vào ô làm lệch mẫu nhiều hơn (đo 23/12), nên để lưới thường
+                est["grid"].append(vol._list(cell + est_cell(fr, ks, px, *(np.interp(ks, sum_ks, v[m]) for v in guess)), 0))
+            up, dn2, _ = heat_levels(sum_ks, total2 + FAR_SHARE * far_sum, px)
+            # Có kỳ xa thì put wall giữ số chính (8 phiên: PS 90%, dùng ước lượng còn 73%); không có thì ước lượng vẫn hơn (5 phiên: 73 so với 56%).
+            dn = dn if far else dn2
+            turn = follow_turn(turns(sum_ks, total2), px, hold2, need)
             raw2.append(turn)
             est["flips"].append([x[0], vol._r(heat_flip(raw2, px), 2), vol._r(turn, 3)])
             est["walls"].append([x[0], up, dn])
@@ -516,7 +612,7 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
         "levels": {"call_walls": wall_path[-1][1], "put_walls": wall_path[-1][2], "flip": flips[-1][1],
                    "gwap": None,
                    "net_gex": vol._r(net.sum(), 0), "gross_gex": vol._r(np.abs(call).sum() + np.abs(put).sum(), 0)},
-        **coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, lack_note(q), f"trtrade1 không có ảnh ở {len(kept)} phút, giữ số của phút liền trước" if kept and minutes == 1 else None, NO_VOLUME + ", nên không có GWAP; đường GWAP est. là ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm") if x),
+        **coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, lack_note(q), NO_FAR if points and ticker in FAR_TICKERS and not far else None, f"trtrade1 không có ảnh ở {len(kept)} phút, giữ số của phút liền trước" if kept and minutes == 1 else None, NO_VOLUME + ", nên không có GWAP; đường GWAP est. là ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm") if x),
         "gex_time": et(fr[0]).isoformat(timespec="seconds") if fr else at.isoformat(timespec="seconds"),
         "volume_time": None, "realtime_columns": real, "held_minutes": kept,
         "strikes": vol._list(ks, 2), "times": [x[0] for x in live], "grid": grid,

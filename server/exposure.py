@@ -19,16 +19,22 @@ from .base import EARLY, ET, SourceError, et
 GREEKS = ("gex", "dex", "vex", "chex")
 RAW = ("gamma", "delta", "vega", "vanna", "charm", "iv")
 ROWS = 51
-# GEX của các kỳ sau 0DTE khi phiên đang mở (data/ours/exposure-thu, vòng 21-48, đo 23/12/2026). LIVE_RATE: lãi suất của forward mẫu.
-# SECOND: ở strike bội số 5 của kỳ thứ Sáu, mẫu có thêm một gamma phi((K-F)/s)/s, F là forward của chính kỳ đó, còn bề rộng s chỉ tuỳ strike,
-# giống nhau ở mọi kỳ và gần như đứng yên cả buổi. s = a (1 + (y/w)^2)^(q/2), y = K - giá; bộ số là (a, w dưới giá, w trên giá, q dưới giá, q trên giá).
-# trtrade1 không có số nào sinh ra s, nên bộ số học từ mẫu trong MỘT ngày, và s đổi theo ngày: đem sang 4 phiên khác (đã đóng cửa, n=11)
-# chỉ đúng CR 6, PS 7, flip 10, wall 7.
-# Chỉ bật cho nhóm đã qua 95% ở phút để riêng: QQQ, kỳ từ LIVE_DAYS ngày (23/12, n=24: CR 24, PS 24, flip 24, wall 23).
-# Chưa bật vì chưa qua: SPY từ 8 ngày (n=24, PS 20), mọi kỳ 1-7 ngày, và All (flip 0/7, thiếu khối lượng 0DTE).
+# GEX của các kỳ sau 0DTE khi phiên đang mở (data/ours/exposure-thu, vòng 21-76). LIVE_RATE: lãi suất của forward mẫu.
+# SECOND: ở strike bội số 5 của kỳ thứ Sáu, mẫu có thêm một gamma phi((K-F)/s)/s, F là forward của chính kỳ đó. Bề rộng s tuỳ số nấc 5 điểm giữa strike và
+# khoảng [5 sàn(giá/5), +5] đang chứa giá: (các nấc phía dưới, các nấc phía trên), nấc 0 là hai đầu khoảng, xa hơn nữa thì kéo dài bằng bước cuối.
+# trtrade1 không có số nào sinh ra s nên bộ số này học từ mẫu ngày 23/12/2026, rồi giữ nguyên để chấm ngày 24/12 (5 lượt, 22:50 tới 00:30 giờ máy):
+#   QQQ kỳ từ LIVE_DAYS ngày, n=30: CR 29, PS 30, flip 29, wall 29, từng strike 98%.   SPY, n=29: cả bốn mức 29, từng strike 93%.
+# Mới đo khi QQQ ở 670-683 và SPY ở 728-741 (hai ngày), và nấc thứ tư phía dưới của SPY (10.3) là nội suy.
+# Chưa qua 95%: kỳ 1-7 ngày (SPY CR 12/20) và All, vì mẫu cộng khối lượng trong ngày, trtrade1 không cho theo từng hợp đồng. Kỳ 1-7 ngày giữ số cũ.
+# ALL_LIVE: mã mà All cộng theo _live_all dù chưa qua 95%, vì hơn hẳn cách cũ ở cùng 5 lượt (QQQ, n=5: CR 5, PS 4, flip 3, wall 5; cách cũ 4, 0, 3, 4).
+# SPY không bật: CR và wall kém cách cũ (3 so với 5).
 LIVE_RATE = 0.047
-SECOND = {"QQQ": (2.571, 1.949, 1.512, 0.650, 0.587)}
+SECOND = {"QQQ": ((3.2, 6.25, 8.64, 10.8, 12.7), (3.67, 6.43, 8.85, 11.1, 13.8)),
+          "SPY": ((3.31, 6.0, 8.29, 10.3, 12.3), (3.72, 7.48, 11.5, 14.8))}
 LIVE_DAYS = 8
+ALL_LIVE = ("QQQ",)
+ALL_NOTE = ("All expiries của QQQ lúc phiên mở cộng theo cách của trang mẫu, chưa đạt 95%: mới đo một phiên (24/12/2026), 5 lượt, "
+            "Call Resistance đúng 5/5, Put Support 4/5, Gamma Flip 3/5, Gamma Wall 5/5")
 INTERVALS = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "D": "D", "W": "W"}
 
 
@@ -143,11 +149,17 @@ def _weekly(e, listed):
     return e.weekday() == 4 or e.weekday() == 3 and e + dt.timedelta(1) not in listed
 
 
+def second_width(ticker, k, s):
+    """Bề rộng của gamma thứ hai ở strike `k` khi giá là `s` (SECOND)."""
+    down, up = SECOND[ticker]
+    low = math.floor(s / 5) * 5
+    reach = lambda n, w: np.interp(n, np.arange(len(w)), w) + np.maximum(n - len(w) + 1, 0) * (w[-1] - w[-2])
+    return np.where(k <= low, reach((low - k) / 5, down), reach((k - low - 5) / 5, up))
+
+
 def second_gamma(ticker, k, f, s):
-    """Gamma thứ hai của mẫu ở strike bội số 5 (SECOND), 0 ở strike khác."""
-    a, wl, wr, ql, qr = SECOND[ticker]
-    y = k - s
-    sd = np.where(y < 0, a * (1 + (y / wl) ** 2) ** (ql / 2), a * (1 + (y / wr) ** 2) ** (qr / 2))
+    """Gamma thứ hai của mẫu ở strike bội số 5, 0 ở strike khác."""
+    sd = second_width(ticker, k, s)
     return np.where(k % 5 == 0, np.exp(-0.5 * ((k - f) / sd) ** 2) / (sd * math.sqrt(2 * math.pi)), 0)
 
 
@@ -180,6 +192,58 @@ def _live_table(ticker, day, e, frame, s, at):
     return frame[2], *live_gex(ticker, frame, smiles[e], s, t, _weekly(e, smiles))
 
 
+_rest = {}  # mã -> (phiên, strike, call, put) của phần kỳ xa lấy được gần nhất
+
+
+def _rest_part(ticker, day, ask, used):
+    """(strike, call, put) GEX của các kỳ trtrade1 không trả riêng: bản gộp mọi kỳ trừ các bảng `used` và khung 0DTE cùng giờ.
+    Có lúc nguồn không còn bản gộp ở mốc đang hỏi (404): giữ phần lấy được gần nhất trong phiên; chưa có lần nào thì lùi tối đa 6 mốc
+    5 phút, vẫn không có thì None."""
+    r = {}
+    for back in range(1 if _rest.get(ticker, (None,))[0] == day else 6):
+        minute = f"{ask - dt.timedelta(minutes=5 * back):%H:%M}"
+        try:
+            r = trtrade._get("gex", 300, ticker=ticker, date=day.isoformat(), minute=minute, expiry="all", band=trtrade.BAND)["gex"]
+            break
+        except SourceError as e:
+            if not e.gone:  # lỗi tạm thời: lần gọi sau hỏi lại, không dồn thêm lượt
+                break
+    if r.get("expiry") == "all" and r.get("data"):
+        d = {x[0]: x for x in r["data"]}
+        ks = np.array(sorted(d), float)
+        left = [np.array([d[k][c] or 0 for k in ks], float) for c in (2, 3)]
+        for f in [*used, *[f for f in trtrade.frames(ticker, day) if f"{et(f[0]):%H:%M}" <= r["ts"]][-1:]]:
+            i = np.searchsorted(ks, f[2])
+            ok = (i < len(ks)) & (ks[np.minimum(i, len(ks) - 1)] == f[2])
+            for side, v in zip(left, f[3]["gex"]):
+                side[i[ok]] -= v[ok]
+        _rest[ticker] = day, ks, *left
+    kept = _rest.get(ticker)
+    return kept[1:] if kept and kept[0] == day else None
+
+
+def _live_all(ticker, day, s, at, front_b, frame):
+    """(strikes, call, put) GEX của mọi kỳ lúc phiên mở: 0DTE như front_sides, từng kỳ sau theo live_gex, cộng phần kỳ xa thô.
+    None khi chưa có phần kỳ xa: thiếu nó thì Put Support lệch hẳn, thà giữ cách cũ."""
+    smiles, ask = trtrade.session_surface(ticker, day)["points"], trtrade.ask_time(day)
+    ask -= dt.timedelta(minutes=ask.minute % 5)
+    exps = [e for e in smiles if e >= day][:gex.SCOPES["all"]]  # cùng danh sách và mốc giờ với gex._book, nên không tải thêm bảng nào
+    have = [(e, f) for e, f in zip(exps, gex._all_tables(ticker, exps, day, ask)) if f and e > day]
+    rest = _rest_part(ticker, day, ask, [f for _, f in have])
+    if rest is None:
+        return None
+    k0 = np.unique(np.concatenate([front_b["k"], frame[2] if frame else []]))
+    parts = [_live_table(ticker, day, e, f, s, at) for e, f in have]
+    parts += [(k0, *gex.front_sides(front_b, day, k0, s, et(frame[0]) if frame else at, front_b["vol"], "live", frame, "gex")), rest]
+    ks = np.unique(np.concatenate([x[0] for x in parts]))
+    call, put = np.zeros(len(ks)), np.zeros(len(ks))
+    for k, c, p in parts:
+        i = np.searchsorted(ks, k)
+        call[i] += c
+        put[i] += p
+    return ks, call, put
+
+
 def _round_ratio(one, frame, s):
     """GEX trtrade1 là gamma thường, nên nhân theo tỉ lệ phần hiệu chỉnh ở strike tròn (gex.round_gamma).
     Heat Tracker bỏ hiệu chỉnh này (gex._plain) còn Exposure giữ, vì số đo khác nhau. Trang Exposure của mẫu, 21/12/2026 18:50, lệch ở
@@ -207,6 +271,8 @@ def exposure(ticker, greek="gex", exp="all"):
     fr, why = _realtime(ticker, want, front, day)
     fr0 = fr if want is None or want == front else _realtime(ticker, front, front, day)[0]
     live = _live_table(ticker, day, want, fr, s, at) if _live_on(ticker, day, want) else None
+    if want is None and ticker in ALL_LIVE and front == day and _open(day):
+        live = _live_all(ticker, day, s, at, front_b, fr)
 
     def table(name, e, frame):
         if e is None:
@@ -238,7 +304,7 @@ def exposure(ticker, greek="gex", exp="all"):
     part = slice(lo, lo + ROWS)
     return {
         "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(s, 2), "option_time": at.isoformat(timespec="seconds"),
-        **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q)) if x) or None,
+        **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q), ALL_NOTE if live and want is None else None) if x) or None,
         "adjusted": greek == "gex" and want != front and (bool(live) or ticker in gex.ROUND_TICKERS),
         "gex_time": (et(fr[0]) if fr else at).isoformat(timespec="seconds"),
         "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)

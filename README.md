@@ -12,7 +12,7 @@ Bộ Volatility 10 phần, Heat Tracker (lưới GEX, wall, gamma flip, GWAP) v�
 - **Ghép vào Option Terminal:** tự tải file `.html` từ trtrade1, chạy `python tools/patch_terminal.py "đường dẫn file"`, rồi mở http://127.0.0.1:8765/terminal.html. File gốc không bị sửa.
 - **Đối chiếu với Quantdecay:** `python tools/compare_month.py`, kết quả ở [docs/doi-chieu-quantdecay.md](docs/doi-chieu-quantdecay.md). Cần `data/quantdecay/replay/*.csv`.
 - **Key trtrade1:** để trong `.env` theo mẫu `.env.example`. Máy chủ (`server/trtrade.py`) và `tools/fetch_trtrade.py` đọc key này và chỉ gửi nó tới trtrade1.xyz. Không có key thì không có số, vì server không dùng nguồn khác.
-- **Ước lượng khối lượng:** nút trong cài đặt Heat Tracker, mặc định tắt, chỉ QQQ. Suy từ đường giá, **chưa đạt 95%** (CR 77, PS 74, flip 72% ở 10 phiên để riêng). Cách chọn: `data/ours/vol-thu/README.md`.
+- **Ước lượng khối lượng:** nút trong cài đặt Heat Tracker, mặc định tắt, chỉ QQQ. Suy từ đường giá, **chưa đạt 95%** (CR 77, PS 84, flip 78% ở 13 phiên QQQ, khung 1m). Cách chọn: `data/ours/vol-thu/README.md`.
 - **Tải từ GitHub về:** repo không có `.env` và không có dữ liệu trong `data/`. Tạo `.env` theo `.env.example` rồi mới chạy được; một số bài kiểm thử cần `data/quantdecay/` nên chỉ chạy trên máy có dữ liệu.
 - **Kiểm thử:** `python -m unittest discover -s tests -t .`
 

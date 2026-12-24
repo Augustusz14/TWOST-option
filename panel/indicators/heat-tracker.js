@@ -32,7 +32,7 @@ function rowGap(ks, y) {
 }
 
 // Nút "Ước lượng khối lượng": thay CR, PS, wall 2, 3 và flip bằng bản server tính thêm khối lượng 0DTE ước lượng (data.est).
-// Lưới không đổi. Mã nào server không có bản ước lượng thì giữ nguyên số thường.
+// Lưới cũng đổi theo khi server có gửi (chỉ GEX). Mã nào server không có bản ước lượng thì giữ nguyên số thường.
 const ESTS = new WeakMap();
 export function withEst(data, on) {
   const e = data?.est;
@@ -40,7 +40,7 @@ export function withEst(data, on) {
   let got = ESTS.get(data);
   if (!got) {
     const w = e.walls.at(-1);
-    got = { ...data, flips: e.flips, walls: e.walls, estOn: true, levels: { ...data.levels, call_walls: w[1], put_walls: w[2], flip: e.flips.at(-1)[1] } };
+    got = { ...data, grid: e.grid?.length ? e.grid : data.grid, flips: e.flips, walls: e.walls, estOn: true, levels: { ...data.levels, call_walls: w[1], put_walls: w[2], flip: e.flips.at(-1)[1] } };
     ESTS.set(data, got);
   }
   return got;
@@ -63,6 +63,20 @@ export function ranksOf(grid) {
   });
   RANKS.set(grid, out);
   return out;
+}
+// Lưới dùng để xếp hạng độ sáng ở khung 1 phút. Mẫu chỉ có số ở ô có khớp lệnh trong phút đó (49 đến 62% số ô), ô khác bằng 0 và không vào hạng.
+// trtrade1 không cho biết ô nào có khớp lệnh, nên bỏ các strike xa giá, ít giao dịch: strike không chia hết 5 cách giá quá 40 điểm và strike chia hết 5
+// quá 60 điểm khi giá là 670 (tính theo phần trăm giá). Chọn trên 6 phiên QQQ, chấm trên 5 phiên khác: ô đúng độ sáng từ 82,5% lên 86,8%; ngày 23/12 đọc
+// từng ô trên mẫu, 24 strike quanh giá: GEX 62 → 76%, DEX 40 → 59%, VEX 61 → 79%, CHEX 47 → 62% (data/ours/heat-grid). Mã khác và khung khác chưa đo.
+const FAR = [40 / 670, 60 / 670], TRADED = new WeakMap();
+export function tradedGrid(data) {
+  if (data.minutes !== 1 || !data.candles?.length) return data.grid;
+  let got = TRADED.get(data.grid);
+  if (!got) {
+    got = data.grid.map((c, j) => { const s = data.candles[j]?.[4]; return s ? c.map((v, i) => (Math.abs(data.strikes[i] - s) > s * FAR[data.strikes[i] % 5 ? 0 : 1] ? 0 : v)) : c; });
+    TRADED.set(data.grid, got);
+  }
+  return got;
 }
 // Độ sáng có dấu của từng ô ở mức Intensity `cut`: (hạng - cut) / (1 - cut), dưới mức thì ẩn.
 // Đoạn ẩn ngắn nằm giữa hai ô sáng cùng dấu được vẽ nối, độ sáng đi thẳng từ đầu này sang đầu kia. Giới hạn tính theo phút:
@@ -178,7 +192,7 @@ function heatLayer(ctx, data, view, y, S) {
     ctx.globalAlpha = 1;
     const j = picks.length - 1, row = data.grid[j];
     if (!S.labels || j < 0) return [];
-    return picks[j].map(({ i, share }) => ({ price: data.strikes[i], peak: share === 1, text: S.show === "peak" ? `${Math.round(share * 100)}%` : money(row[i]), color: row[i] > 0 ? S.pos : S.neg, at: S.at, x: xs[j] }));
+    return picks[j].map(({ i, share }) => ({ price: data.strikes[i], peak: share === 1, text: S.show === "peak" && share !== 1 ? `${Math.round(share * 100)}%` : money(row[i]), color: row[i] > 0 ? S.pos : S.neg, at: S.at, x: xs[j] }));
   }
   if (S.type === "surface") {
     // Mỗi ô phủ tới nửa khoảng với strike kề, nên lưới liền thành một mặt. Opacity: 0 là đậm nhất.
@@ -198,7 +212,7 @@ function heatLayer(ctx, data, view, y, S) {
     return [];
   }
   // Line: dải mảnh nối liền giữa các tâm cột, màu gốc nhân độ sáng (tối về đen). Strength là độ đậm của cả lớp.
-  const xs = data.times.map((t) => view.xOf(t)), cv = stripOf(data.grid, S, data.minutes), bar = lineOf(gap), W = xs.length;
+  const xs = data.times.map((t) => view.xOf(t)), cv = stripOf(tradedGrid(data), S, data.minutes), bar = lineOf(gap), W = xs.length;
   ctx.save(); ctx.globalAlpha = S.strength; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "low";
   for (let a = 0; a < W; a++) {
     if (xs[a] == null) continue;

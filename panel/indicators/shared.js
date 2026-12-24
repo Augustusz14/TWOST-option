@@ -5,13 +5,13 @@
 
 export const COLORS = { pos: "#00d4ff", neg: "#ffb347", flip: "#a78bfa", wall: "#7c6bc4", gwap: "#e8ecf4", ink: "#e8ecf4", dim: "#8a93a6", bg: "#0a0b0f", red: "#ff6b6b", orange: "#ff9f43", green: "#4cd07d" };
 
-// Bộ màu dương / âm. Màu của "Dashboard theme" đọc trên mẫu; bốn bộ còn lại tự chọn, chưa đối chiếu.
+// Bộ màu: tên, dương, âm, flip. Cả năm bộ đọc trên hộp cài đặt và trên ô của mẫu (24/12/2026). Call walls theo màu dương, Put walls theo màu âm.
 export const THEMES = {
-  theme: ["Dashboard theme (Settings)", "#00d4ff", "#ffb347"],
-  cyan: ["Cyan / amber", "#22d3ee", "#f5a623"],
-  gr: ["Green / red", "#22c55e", "#ef4444"],
-  gv: ["Green / violet", "#3dd13d", "#8b5cf6"],
-  candle: ["The chart's candle colours", "#26a69a", "#ef5350"],
+  theme: ["Dashboard theme (Settings)", "#00d4ff", "#ffb347", "#a78bfa"],
+  cyan: ["Cyan / amber", "#00d4ff", "#ffb347", "#a78bfa"],
+  gr: ["Green / red", "#00ff9c", "#ff4d6d", "#6ec8ff"],
+  gv: ["Green / violet", "#3ecf3e", "#5f2fd8", "#ffb84d"],
+  candle: ["The chart's candle colours", "#26a69a", "#ef5350", "#a78bfa"],
 };
 
 const MONO = '"Fragment Mono",ui-monospace,monospace';
@@ -21,8 +21,8 @@ export const num = (v) => String(Math.round(v * 100) / 100);
 export const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 
 // Chữ trên nền màu: trắng nếu nền tối, đen nếu nền sáng.
-// Độ sáng tương đối theo sRGB; ngưỡng 0,4 cho chữ đen trên cyan và amber, chữ trắng trên tím như mẫu.
-export const inkOn = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#0a0b0f" : "#fff"; };
+// Độ sáng tương đối theo sRGB; ngưỡng 0,5 cho chữ đen trên cyan và amber, chữ trắng trên cam, xanh lá, xanh dương, tím như mẫu.
+export const inkOn = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "#0a0d12" : "#fff"; };
 
 export function compact(v) {
   const a = Math.abs(v), s = v < 0 ? "−" : "+", [n, u] = a >= 1e9 ? [a / 1e9, "B"] : a >= 1e6 ? [a / 1e6, "M"] : a >= 1e3 ? [a / 1e3, "K"] : [a, ""];
@@ -76,13 +76,15 @@ export function drawLevels(ctx, levels, view) {
   drawPaths(ctx, levels.paths, view);
   ctx.save();
   for (const d of levels.dots || []) {
-    if (!inside(d.y)) continue;
-    const s = `${d.peak ? "Peak " : ""}${num(d.price)} ${d.text}`;
-    if (d.at === "left") say(ctx, s, left + 7, d.y - 6, d.color, "left", 9.5, 0.85);
-    else if (d.at === "right" || d.x == null) say(ctx, s, X, d.y - 6, d.color, "right", 9.5, 0.85);
+    const up = d.y < top, off = !inside(d.y), s = `${off ? (up ? "▲ " : "▼ ") : ""}${d.peak ? "Peak " : ""}${num(d.price)} ${d.text}`;
+    if (d.y == null || (off && !d.peak)) continue;
+    // Ô lớn nhất cột nằm ngoài khung thì vẫn ghi, ghim ở mép (đọc trên mẫu, Replay 23/12: chân chữ cách mép trên 12 px, mép dưới 5 px); hàng khác thì bỏ.
+    const yy = off ? (up ? top + 12 : bottom - 5) : d.y - 6, a = d.peak ? (off ? 0.95 : 1) : 0.85;
+    if (d.at === "left") say(ctx, s, left + 6, yy, d.color, "left", 9.5, a);
+    else if (off || d.at === "right" || d.x == null) say(ctx, s, X, yy, d.color, "right", 9.5, a);
     else {
       const x = d.x + view.barWidth / 2 + 6.5, room = s.length * 5.9 <= X - x;
-      say(ctx, s, room ? x : X, d.y + 3, d.color, room ? "left" : "right", 9.5, 0.85);
+      say(ctx, s, room ? x : X, d.y + 3, d.color, room ? "left" : "right", 9.5, a);
     }
   }
   const text = (l) => `${l.name} ${l.name.startsWith("GAMMA FLIP") ? l.value.toFixed(l.digits) : num(l.value)}`;
@@ -93,7 +95,7 @@ export function drawLevels(ctx, levels, view) {
   below.forEach((l, i) => say(ctx, `▼ ${text(l)}`, X, bottom - 4 - i * LABEL_GAP, l.color, "right", 9.5, l.main ? 0.85 : 0.43));
   // Nhãn trong khung không tránh nhóm ở mép: mẫu để nó đúng trên đường của mình và đè lên nhãn mờ (ảnh 1m phóng to 22/12, mức 680).
   let last = -Infinity;
-  for (const l of levels.filter((v) => v.visible).sort((a, b) => a.y - b.y)) { last = Math.max(l.y - 4, last + LABEL_GAP); say(ctx, text(l), X, last, l.color, "right", 9.5, l.main ? 1 : 0.85); }
+  for (const l of levels.filter((v) => v.visible).sort((a, b) => a.y - b.y)) { last = Math.max(l.y - 4, last + LABEL_GAP); say(ctx, text(l), X, last, l.color, "right", 9.5, l.main ? 0.95 : 0.8); } // độ đậm đọc trên mẫu, Replay 23/12 15:59
   ctx.restore();
 }
 

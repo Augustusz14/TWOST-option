@@ -5,7 +5,7 @@ import { HEAT, withEst, drawIndicator, levelsOf, cellAt } from "./indicators/hea
 import { EXPO, greekMarks, expoLevels, drawExposure } from "./indicators/exposure.js";
 import { EOD, drawEod } from "./indicators/eod-levels.js";
 import { drawOi, drawRange } from "./indicator.js";
-import { openSettings, loadSettings, saveSettings, drawnOn, METRICS } from "./settings.js";
+import { openSettings, loadSettings, saveSettings, drawnOn } from "./settings.js";
 import { levelTiles } from "./exposure.js";
 
 const UP = "#26a69a", DOWN = "#ef5350", AXW = 73, AXH = 24;
@@ -24,7 +24,6 @@ const ABOUT = {
 };
 // Có tên trên menu của mẫu nhưng chưa ghi được hình trên chart của mẫu, nên chưa dựng.
 const TODO = new Set(["ladder", "flowt", "volf", "big"]);
-const METRIC = Object.fromEntries(METRICS);
 // Khung biểu đồ -> số phút một cột lưới Heat Tracker (mỗi nến một cột từ 09:30). Khung không có ở đây (4h, D, W)
 // thì Heat Tracker tắt và dòng trạng thái ghi "off on this interval", kể cả khi Visibility là every interval (như mẫu).
 const HEAT_MIN = { "1m": 1, "2m": 2, "3m": 3, "5m": 5, "10m": 10, "15m": 15, "30m": 30, "45m": 45, "1h": 60, "2h": 120, "3h": 180 };
@@ -282,16 +281,16 @@ export function charts(app) {
         ...(S.estVol ? [tx(d.estOn ? "· est. volume" : "· est. volume: QQQ only")] : [])];
     }
     if (id === "expo") {
-      const d = D.expo, S = st.set.expo, K = st.saved.expo, g = METRIC[S.greek];
+      const d = D.expo, S = st.set.expo, K = st.saved.expo;
       if (!S.status) return [];
-      if (!d) return [[g], ...miss("expo")];
-      if (!drawnOn(S, st.iv)) return [[g], tx(`not drawn on ${st.iv}`)];
-      if (st.replay != null) return [[g], tx("live only, hidden in replay")];
+      if (!d) return miss("expo");
+      if (!drawnOn(S, st.iv)) return [tx(`not drawn on ${st.iv}`)];
+      if (st.replay != null) return [tx("live only, hidden in replay")];
       // Phiên cũ: lần gọi đầu mất chừng 16 giây; lỗi (400) thì báo lỗi và nói đang hiện phiên nào.
-      if (S.session && d.session !== S.session) return [[g], tx(fault.expo ? `error: ${fault.expo} (showing ${d.session || "latest"})` : `loading session ${S.session}…`)];
-      if (fault.expo) return [[g], tx(`error: ${fault.expo}`)];
+      if (S.session && d.session !== S.session) return [tx(fault.expo ? `error: ${fault.expo} (showing ${d.session || "latest"})` : `loading session ${S.session}…`)];
+      if (fault.expo) return [tx(`error: ${fault.expo}`)];
       const x = d.exp && d.exp !== "all" ? `${d.exp} · ${d.expiries.find((q) => q.exp === d.exp)?.dte ?? "?"}DTE` : scope(d);
-      return [[g], ...(S.session ? ["session", [S.session]] : []), tx(x), "peak", [strike(d.peak ?? d.levels.gamma_wall), K.pos], "flip", [n2(greekMarks(d).flip), K.cFlip, greekMarks(d).flip == null ? d.flip_note || null : null],
+      return [...(S.session ? ["session", [S.session]] : []), tx(x), "peak", [strike(d.peak ?? d.levels.gamma_wall), K.pos], "flip", [n2(greekMarks(d).flip), K.cFlip, greekMarks(d).flip == null ? d.flip_note || null : null],
         ...(S.levels ? ["CR", [strike(greekMarks(d).cr), K.pos], "PS", [strike(greekMarks(d).ps), K.neg], "wall", [strike(greekMarks(d).wall), K.cWall]] : [])];
     }
     const m = D.snap?.expected_range;
@@ -304,7 +303,7 @@ export function charts(app) {
       if (!S.status) return [];
       if (!e || e.greek !== S.greek || e.ticker !== app.ticker) return miss("eod");
       if (!drawnOn(S, st.iv)) return [tx(`not drawn on ${st.iv}`)];
-      return [...(S.greek === "gex" ? [] : [[METRIC[S.greek]]]), "CR", [n2(e.call_resistance), K.cCall, e.lack], "PS", [n2(e.put_support), K.cPut, e.lack], S.greek === "gex" ? "GW" : "wall", [n2(e.gamma_wall), K.cWall, e.lack],
+      return ["CR", [n2(e.call_resistance), K.cCall, e.lack], "PS", [n2(e.put_support), K.cPut, e.lack], S.greek === "gex" ? "GW" : "wall", [n2(e.gamma_wall), K.cWall, e.lack],
         ...(S.zero ? ["CR 0DTE", [n2(e.zero.call_resistance), K.cCall]] : []), ...(fault.eod ? [tx(`· not refreshed: ${fault.eod}`)] : [])];
     }
     return o ? ["C", [short(o.call, false, ""), COLORS.pos], "P", [short(o.put, false, ""), COLORS.neg], "most at", [strike(o.most_at)], "IV", [pct(o.atm_iv)]] : miss("lay");
