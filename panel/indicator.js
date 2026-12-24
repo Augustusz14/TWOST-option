@@ -372,37 +372,6 @@ export function drawExposure(ctx, d, view, { convert = (p) => p, style = EXPO } 
   return M.flip == null ? [] : [{ price: M.flip, value: convert(M.flip), color: S.cFlip, tag: true }];
 }
 
-// EOD levels: kẻ hết chiều ngang; mức trùng giá xếp nhãn cạnh nhau.
-export function eodLevels(e) {
-  const z = e.zero, out = [];
-  const add = (price, name, color, plain) => price != null && out.push({ price, name, color, plain });
-  add(e.call_resistance, "CR", COLORS.orange); add(e.put_support, "PS", COLORS.green); add(e.gamma_flip, "GF", COLORS.flip); add(e.gamma_wall, "GW", COLORS.red);
-  add(z.call_resistance, "CR · 0DTE", COLORS.orange); add(z.put_support, "PS · 0DTE", COLORS.green); add(z.gamma_flip, "GF · 0DTE", COLORS.flip); add(z.gamma_wall, "GW · 0DTE", COLORS.red);
-  const named = new Set(out.map((l) => l.price));
-  e.gamma_ranks.forEach((k, i) => !named.has(k) && add(k, `Γ-${i + 1}`, COLORS.dim, true));
-  return out;
-}
-// busy: các mức sẽ có nhãn riêng ở mép phải; nhãn EOD ngang hàng thì lùi sang trái cho khỏi đè.
-export function drawEod(ctx, e, view, { convert = (p) => p, busy = [] } = {}) {
-  clip(ctx, view);
-  const used = new Map();
-  for (const l of eodLevels(e)) {
-    const y = view.yOf(convert(l.price));
-    if (y == null || y < view.top || y > view.bottom) continue;
-    const near = busy.some((b) => b.visible && y - b.y > -14 && y - b.y < 6);
-    const x = used.get(l.price) ?? view.right - (near ? 112 : 5);
-    ctx.globalAlpha = l.plain ? 0.75 : 0.85;
-    if (!used.has(l.price)) rule(ctx, view.left, view.right, y, l.color, 1);
-    ctx.globalAlpha = 1;
-    ctx.font = '500 10.5px "Hanken Grotesk",system-ui,sans-serif';
-    const w = ctx.measureText(l.name).width + 8;
-    ctx.fillStyle = COLORS.bg; ctx.fillRect(x - w, y - 7, w, 14);
-    ctx.fillStyle = l.color; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(l.name, x - w + 4, y + 0.5);
-    used.set(l.price, x - w - 5);
-  }
-  ctx.restore();
-}
-
 // OI x IV: thanh call phía trên strike, put phía dưới, và đường IV màu trắng.
 // bars: thanh OI call / put; iv: đường IV theo strike. OI × IV vẽ cả hai, Open interest chỉ thanh, Volatility skew chỉ đường.
 export function drawOi(ctx, d, view, { convert = (p) => p, bars = true, iv = true } = {}) {

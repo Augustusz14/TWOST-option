@@ -2,6 +2,7 @@
 // Mục và lựa chọn theo specs/002-heat-tracker-exposure/contracts/heat-tracker-settings.md.
 import { h, pick, icon, closeMenus } from "./kit.js";
 import { HEAT, EXPO, THEMES } from "./indicator.js";
+import { EOD } from "./indicators/eod-levels.js";
 
 export const SPANS = ["1m", "2m", "3m", "5m", "10m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "D", "W", "M"];
 export const GREEKS = [["gex", "GEX"], ["dex", "DEX"], ["vex", "VEX"], ["chex", "CHEX"]];
@@ -12,7 +13,7 @@ export const drawnOn = (S, iv) => { const i = SPANS.indexOf(iv); return i >= SPA
 const KEY = "option-desk:";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(KEY + k)) || {}; } catch { return {}; } };
 const write = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* trình duyệt chặn lưu: vẫn dùng được trong phiên này */ } };
-const BASE = { heat: HEAT, expo: EXPO };
+const BASE = { heat: HEAT, expo: EXPO, eod: EOD };
 // Chỉ nhận khoá còn dùng, để bản lưu cũ không mang theo mục lạ.
 const clean = (id, v) => Object.fromEntries(Object.entries(BASE[id]).map(([k, d]) => [k, typeof v?.[k] === typeof d || k === "n" ? v?.[k] ?? d : d]));
 export const loadSettings = (id) => clean(id, read(id));
@@ -58,6 +59,15 @@ const FORMS = {
     tabs: (S, x) => ({
       Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 600, 10]] }],
       Style: [{ head: "Colours", pairs: [[["pos", "Positive"], ["neg", "Negative"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
+      Visibility: visibility(S, x.iv),
+    }),
+  },
+  eod: {
+    title: "EOD levels",
+    tabs: (S, x) => ({
+      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["number", "most", "Most lines", 1, 28, 1], ["number", "boxH", "Box height (% of price)", 0.01, 0.5, 0.01]] },
+        { head: "Show", all: true, cols: 2, toggles: [["zero", "0DTE levels"], ["ranks", "Ranked strikes"], ["lines", "Lines"], ["boxes", "Boxes"]] }],
+      Style: [{ head: "Colours", rows: [["color", "cRank", "Ranked strikes"]], pairs: [[["cCall", "Call resistance"], ["cPut", "Put support"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
       Visibility: visibility(S, x.iv),
     }),
   },

@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import exposure, gex, triggers, volatility as vol
+from . import eod, exposure, gex, triggers, volatility as vol
 from .base import SourceError
 
 HOST, PORT = "127.0.0.1", 8765
@@ -61,6 +61,11 @@ def api(path, q):
             raise ValueError(f"greek thuộc {list(exposure.GREEKS)}")
         m = _int(q, "minutes", 5, gex.HEAT_MINUTES)
         return cached(("heat", t, scope, mode, greek, m), 25, lambda: gex.heat(t, scope, mode, m, greek))
+    if path == "/api/gex/eod":
+        greek = q.get("greek", ["gex"])[0]
+        if greek not in eod.GREEKS:
+            raise ValueError(f"greek thuộc {list(eod.GREEKS)}")
+        return cached(("eod", t, greek), 300, lambda: eod.levels(t, greek))
     if path == "/api/triggers":
         return triggers.view(t)
     return None
