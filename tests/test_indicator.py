@@ -110,14 +110,15 @@ EXPO_JS = """
 const { expoLevels, drawExposure, drawOi, EXPO } = await import(process.argv[1]);
 const d = { greek: "gex", exp: "all", spot: 671, rows: [[660, 1, -5], [670, 4, -1], [680, 9, -1]], expiries: [{ exp: "2026-12-23", dte: 0 }],
   levels: { call_resistance: 680, put_support: 660, gamma_flip: 667.46, gamma_wall: 680 }, greek_levels: { call_resistance: 680, put_support: 660, flip: 667.46, wall: 680 } };
-const names = (x, s) => expoLevels(x, s).map((l) => `${l.name} ${l.price}`), full = [], said = [];
-let dash = [];
-const g = new Proxy({}, { get: (_, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "setLineDash" ? (v) => (dash = v) : k === "lineTo" ? (x, y) => { if (dash[0] === 7) full.push(y); } : k === "fillText" ? (t, x, y) => said.push([t, x, Math.round(y)]) : () => {}), set: () => true });
+const names = (x, s = { levels: true }) => expoLevels(x, s).map((l) => `${l.name} ${l.price}`), full = [], said = [];
+let dash = [], from = 0, dockLines = [], bars = [];
+const g = new Proxy({}, { get: (_, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "setLineDash" ? (v) => (dash = v) : k === "moveTo" ? (x) => (from = x) : k === "fillRect" ? (x, y, w) => bars.push([x, x + w]) : k === "lineTo" ? (x, y) => { if (dash[0] === 7) full.push(y); if (dash[0] === 5 && x > from) dockLines.push([from, x, Math.round(y)]); } : k === "fillText" ? (t, x, y) => said.push([t, x, Math.round(y)]) : () => {}), set: () => true });
 const view = { left: 0, right: 900, top: 0, bottom: 150, barWidth: 7, xOf: (x) => x, yOf: (p) => (680 - p) * 10 + 5 };
-const on = drawExposure(g, d, view), lines = [...full], left = said.splice(0); full.length = 0;
-drawExposure(g, d, view, { avoid: { right: 200, bottom: 60 } });
+const on = drawExposure(g, d, view, { style: { levels: true } }), lines = [...full], left = said.splice(0); full.length = 0;
+drawExposure(g, d, view, { style: { levels: true }, avoid: { right: 200, bottom: 60 } });
 const moved = said.splice(0); full.length = 0;
-const off = drawExposure(g, d, view, { style: { levels: false } });
+dockLines = []; bars = [];
+const off = drawExposure(g, d, { ...view, right: 1514 }), marks = dockLines, cols = bars.filter(([a, b]) => b - a < 100);
 // OI: mép trái và mép phải xa nhất của các thanh
 const dock = (gap, right = 900) => {
   const xs = [], c = new Proxy({}, { get: (_, k) => (k === "fillRect" ? (x, y, w) => xs.push(x, x + w) : () => {}), set: () => true });
@@ -125,7 +126,7 @@ const dock = (gap, right = 900) => {
   return [Math.min(...xs), Math.max(...xs)].map(Math.round);
 };
 console.log(JSON.stringify({ dock: [dock(0), dock(150), dock(600, 300)], base: EXPO.levels, all: names(d), zero: names({ ...d, greek: "dex", exp: "2026-12-23", greek_levels: { call_resistance: 675, put_support: null, flip: null, wall: 670 } }),
-  hidden: names(d, { levels: false }), seen: on.map((l) => [l.name, l.y, l.visible]), lines, left, moved, off, offLines: full, offSaid: said }));
+  hidden: names(d, { levels: false }), seen: on.map((l) => [l.name, l.y, l.visible]), lines, left, moved, off, marks, cols, offLines: full, offSaid: said }));
 """
 
 
@@ -141,7 +142,7 @@ class TestExposureLevels(unittest.TestCase):
 
     def test_names(self):
         """Mức trùng giá gộp một nhãn; tên kèm greek và kỳ hạn; mức trống thì không có nhãn."""
-        self.assertTrue(self.out["base"])
+        self.assertFalse(self.out["base"])  # mẫu không kẻ ngang chart, nên mặc định tắt
         self.assertEqual(self.out["all"], ["CR + WALL · GEX 680", "PS · GEX 660", "FLIP · GEX 667.46"])
         self.assertEqual(self.out["zero"], ["CR · DEX 0DTE 675", "WALL · DEX 0DTE 670"])
 
@@ -163,9 +164,14 @@ class TestExposureLevels(unittest.TestCase):
         self.assertEqual(c0, 0)
 
     def test_off(self):
-        """Tắt Levels: không nhãn, không vạch ngang, vẫn trả flip cho trục giá như trước."""
+        """Mặc định (Levels tắt): không nhãn, không vạch ngang cả chart, trục giá có CR, PS, flip."""
         self.assertEqual((self.out["hidden"], self.out["offLines"], self.out["offSaid"]), ([], [], []))
-        self.assertEqual([(x["price"], x["tag"], "name" in x) for x in self.out["off"]], [(667.46, True, False)])
+        self.assertEqual([(x["price"], x["tag"], "name" in x) for x in self.out["off"]], [(680, True, False), (660, True, False), (667.46, True, False)])
+
+    def test_dock(self):
+        """Số đo trên mẫu, mép phải 1514, Width 140: dải 1376–1504, trục 1442; CR nửa dương, PS nửa âm, flip và wall cả dải; cột dài 2–60 px."""
+        self.assertEqual(sorted(self.out["marks"]), sorted([[1376, 1504, 5], [1442, 1504, 5], [1376, 1442, 205], [1376, 1504, 130]]))
+        self.assertEqual((min(a for a, _ in self.out["cols"]), max(b for _, b in self.out["cols"])), (1442 - 30, 1442 + 60))
 
 
 

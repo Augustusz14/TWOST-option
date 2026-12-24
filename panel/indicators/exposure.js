@@ -3,8 +3,8 @@
 import { LABEL_GAP, num, clip, pitch, rule, say, fadeBar } from "./shared.js";
 
 // Exposure trên chart: Metric, Session (trống là mới nhất), Expiry, Width (px) 140 như hộp của mẫu.
-// levels: kẻ và ghi nhãn CR, PS, flip, wall ngang chart. Phần thêm riêng của tool: chưa thấy mẫu vẽ các mức này cho lớp Exposure.
-export const EXPO = { greek: "gex", session: "", exp: "all", width: 140, levels: true, pos: "#00d4ff", neg: "#ffb347", cFlip: "#a78bfa", cWall: "#7c6bc4", scale: true, status: true, from: "1m", to: "M" };
+// levels: kẻ và ghi nhãn CR, PS, flip, wall ngang cả chart. Phần thêm riêng của tool, mặc định tắt: mẫu chỉ vạch các mức trong dải bên phải.
+export const EXPO = { greek: "gex", session: "", exp: "all", width: 140, levels: false, pos: "#00d4ff", neg: "#ffb347", cFlip: "#a78bfa", cWall: "#7c6bc4", scale: true, status: true, from: "1m", to: "M" };
 
 // Mức theo greek đang xem (server: greek_levels) và tên nhãn trục như mẫu:
 // GEX: CALL RESISTANCE, PUT SUPPORT, GAMMA FLIP, GAMMA WALL; VEX: không có nhãn wall; CHEX: CHARM FLIP, CHARM WALL.
@@ -30,10 +30,12 @@ export function expoLevels(d, style = EXPO) {
   return [...at.values()].map(({ names, price, color }) => ({ name: names.join(" + ") + tail, price, color, main: true, tag: true }));
 }
 
-// Exposure: d là kết quả /api/gex/exposure. Trả các mức cho trục giá và cho nhóm ▲▼ của mức ngoài khung; tắt `levels` thì chỉ trả flip (không tên).
+// Exposure: d là kết quả /api/gex/exposure. Trả các mức cho trục giá và cho nhóm ▲▼ của mức ngoài khung; tắt `levels` thì trả CR, PS, flip không tên (chỉ nhãn trục).
+// Số đo trên mẫu (indicator Exposure, Replay 23/12, Width 140, một cỡ màn hình): dải từ mép phải trừ 138 tới trừ 10, trục cột ở trừ 72, cột dài 2 đến 60 px;
+// vạch nét đứt 5-4, CR chỉ ở nửa dương, PS ở nửa âm, flip và wall cả dải. Width khác 140 thì co giãn theo cùng tỉ lệ, chưa đo.
 // Nhãn mức trong khung nằm ở mép trái, vì mép phải đã có nhãn Heat Tracker và EOD. avoid: khung chú giải góc trên trái { right, bottom }, nhãn ngang hàng thì lùi qua phải.
 export function drawExposure(ctx, d, view, { convert = (p) => p, style = EXPO, digits = 2, avoid = null } = {}) {
-  const S = { ...EXPO, ...style }, x1 = view.right - 5, w = Math.max(40, Math.min(view.right - view.left - 10, +S.width || EXPO.width)), x0 = x1 - w, ax = x0 + w / 2, y = (p) => view.yOf(convert(p)), max = Math.max(1, ...d.rows.map((r) => Math.abs(r[1] + r[2])));
+  const S = { ...EXPO, ...style }, w = Math.max(40, Math.min(view.right - view.left - 10, +S.width || EXPO.width)), x0 = view.right - w + 2, x1 = view.right - 10, ax = view.right - w / 2 - 2, long = w / 2 - 10, y = (p) => view.yOf(convert(p)), max = Math.max(1, ...d.rows.map((r) => Math.abs(r[1] + r[2])));
   const gap = pitch(d.rows.map((r) => r[0]), y), tall = Math.min(18, gap * 0.6), M = greekMarks(d);
   clip(ctx, view);
   const ys = y(d.spot);
@@ -43,9 +45,9 @@ export function drawExposure(ctx, d, view, { convert = (p) => p, style = EXPO, d
     const v = c + p, yy = y(k);
     if (yy == null || !v) continue;
     const wall = k === M.wall ? S.cWall : k === M.cr ? S.pos : k === M.ps ? S.neg : null;
-    fadeBar(ctx, ax, yy, Math.sign(v) * Math.max(1.5, (Math.abs(v) / max) * (w / 2)), tall, v > 0 ? S.pos : S.neg, wall, !!wall);
+    fadeBar(ctx, ax, yy, Math.sign(v) * Math.max(2, (Math.abs(v) / max) * long), tall, v > 0 ? S.pos : S.neg, wall, !!wall);
   }
-  if (M.flip != null && y(M.flip) != null) rule(ctx, x0, x1, y(M.flip), S.cFlip, 1, [5, 4]);
+  for (const [p, a, b, color] of [[M.wall, x0, x1, S.cWall], [M.cr, ax, x1, S.pos], [M.ps, x0, ax, S.neg], [M.flip, x0, x1, S.cFlip]]) if (p != null && y(p) != null) rule(ctx, a, b, y(p), color, 1, [5, 4]);
   const levels = expoLevels(d, S).map((l) => { const yy = y(l.price); return { ...l, value: convert(l.price), y: yy, visible: yy != null && yy >= view.top && yy <= view.bottom, digits }; });
   const seen = levels.filter((l) => l.visible).sort((a, b) => a.y - b.y);
   ctx.globalAlpha = 0.6;
@@ -57,5 +59,5 @@ export function drawExposure(ctx, d, view, { convert = (p) => p, style = EXPO, d
   }
   ctx.restore();
   if (S.levels) return levels;
-  return M.flip == null ? [] : [{ price: M.flip, value: convert(M.flip), color: S.cFlip, tag: true }];
+  return [[M.cr, S.pos], [M.ps, S.neg], [M.flip, S.cFlip]].filter(([p]) => p != null).map(([p, color]) => ({ price: p, value: convert(p), color, tag: true }));
 }
