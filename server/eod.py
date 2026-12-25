@@ -1,16 +1,18 @@
-"""EOD levels: các mức theo strike lúc đóng cửa phiên trước, đứng yên suốt phiên sau.
+"""EOD levels: các mức theo strike ở lần đóng cửa gần nhất, đứng yên suốt phiên sau.
 
 Quy tắc suy từ mẫu: dòng EOD levels của phiên 21/12 (CR 680, PS 630, GW 680, CR 0DTE 680) trùng Key Levels cuối phiên 18/12, kể cả mức
-0DTE của kỳ đã đáo hạn hôm đó. Mới đối chiếu trực tiếp được một phiên.
+0DTE của kỳ đã đáo hạn hôm đó. Trang EOD Levels của mẫu trùng Key Levels cả 21 phiên đọc được.
 Số lấy từ ảnh trtrade1 lúc đóng cửa: khung 0DTE cuối cùng của phiên, cộng từng kỳ sau mà nguồn trả riêng (tới khoảng 35 ngày).
 
 Phần 0DTE của GEX tính lại chứ không lấy thẳng bảng trtrade1: lúc đóng cửa mẫu tính gamma của kỳ vừa đáo hạn bằng IV của kỳ KẾ TIẾP và
 T = 1 ngày lịch, còn trtrade1 cho T về 0 nên GEX dồn hết vào strike sát giá. Số hợp đồng thì hai bên giống nhau, suy từ GEX và DEX trong ngày.
 
-So với Key Levels cuối phiên của mẫu (data/ours/eod-thu), 10–22/12, thứ tự CR, PS, flip, GW, chưa mức nào đạt 95%:
-  0DTE, QQQ n = 9: 8, 6, 9, 7 (83%); SPY n = 9: 8, 9, 7, 9 (92%). Các phiên này đã dùng để tìm quy tắc, chưa phải chấm trên phiên để riêng.
+So với trang EOD Levels của mẫu (data/ours/eod-thu), 10–24/12, thứ tự CR, PS, flip, GW, tính gộp chưa mã nào đạt 95%:
+  0DTE, QQQ n = 11: 10, 8, 11, 9 (86%); SPY n = 11: 10, 11, 9, 11 (93%). Chín phiên đầu đã dùng để tìm quy tắc. Hai phiên khoá dự đoán trước
+  khi đọc mẫu, 23 và 24/12, trúng 16/16; mới hai phiên nên chưa gọi là đạt.
   0DTE, GLD n = 8, dự đoán khoá trước khi đọc mẫu: 2, 1, 0, 2 (16%). Phần lớn phiên GLD của mẫu chỉ có một kỳ, quy tắc trên không đúng ở đó.
-  Mọi kỳ, QQQ n = 9: 5, 2, 7, 5 (53%); SPY n = 9: 4, 6, 6, 6 (61%). Mẫu có hợp đồng mà trtrade1 không trả (QQQ kỳ 08/01 khoảng 381 nghìn
+  Mọi kỳ, chỉ CR, PS, flip: QQQ n = 11: 7, 2, 9 (55%); SPY n = 11: 6, 6, 8 (61%). Mười strike xếp hạng: cùng nhóm mười 79/110 và 87/110,
+  đúng cả thứ hạng 13/110 và 32/110. Mẫu có hợp đồng mà trtrade1 không trả (QQQ kỳ 08/01 khoảng 381 nghìn
   mỗi chân) nên không thể trùng hết.
 """
 import datetime as dt
@@ -23,13 +25,13 @@ from . import gex, trtrade, volatility as vol
 from .base import EARLY, ET, SourceError, et
 
 FAR = 38    # ngày: kỳ xa hơn thì trtrade1 không trả riêng, khỏi hỏi
-MOST = 20   # số strike xếp hạng, bằng mức mặc định của ô "Most lines" ở mẫu
+MOST = 10   # số strike xếp hạng: trang EOD Levels của mẫu ghi GEX 1 tới GEX 10, chart mẫu cũng chỉ vẽ tới Γ-10 (25/12/2026)
 GREEKS = trtrade.GREEKS
 ROOT2 = math.sqrt(2)
 WIDTHS = np.geomspace(.1, 60, 500)  # USD: các độ rộng thử khi suy ngược
-MATCH = {  # đo trên các phiên 10–22/12/2026, xem đầu file
-    "QQQ": "Chưa khớp Quantdecay trên 95%: mức 0DTE trùng 83%, mức mọi kỳ 53% vì mẫu có hợp đồng mà trtrade1 không trả",
-    "SPY": "Chưa khớp Quantdecay trên 95%: mức 0DTE trùng 92%, mức mọi kỳ 61% vì mẫu có hợp đồng mà trtrade1 không trả",
+MATCH = {  # QQQ, SPY đo trên 11 phiên 10–24/12/2026, GLD 8 phiên, xem đầu file
+    "QQQ": "Chưa khớp Quantdecay trên 95%: mức 0DTE trùng 86%, mức mọi kỳ khoảng 55% vì mẫu có hợp đồng mà trtrade1 không trả",
+    "SPY": "Chưa khớp Quantdecay trên 95%: mức 0DTE trùng 93%, mức mọi kỳ khoảng 61% vì mẫu có hợp đồng mà trtrade1 không trả",
     "GLD": "Hầu như không khớp Quantdecay: mức 0DTE chỉ trùng 16%"}
 DUST = 1e3  # USD: GEX hay DEX nhỏ hơn thế thì không đủ để suy số hợp đồng
 
@@ -120,10 +122,11 @@ def marks(ks, net, s, greek="gex"):
             "gamma_flip": flip(ks, net, s), "gamma_wall": float(ks[np.argmax(np.abs(net))])}
 
 
-def ranks(ks, net, most=MOST):
-    """Các strike xếp theo trị tuyệt đối, lớn trước; bỏ strike bằng 0."""
-    i = np.argsort(-np.abs(net), kind="stable")[:most]
-    return [float(ks[k]) for k in i if net[k]]
+def ranks(ks, net, named=(), most=MOST):
+    """Các strike xếp theo trị tuyệt đối, lớn trước; bỏ strike bằng 0 và các mức mọi kỳ trong `named`, rồi mới đánh số từ 1.
+    Mẫu, 13 phiên 08-24/12/2026, QQQ và SPY: CR, PS mọi kỳ không lần nào nằm trong GEX 1-10, còn strike của mức 0DTE thì có 15/26 lần."""
+    i = np.argsort(-np.abs(net), kind="stable")
+    return [float(ks[k]) for k in i if net[k] and ks[k] not in named][:most]
 
 
 def total(tables):
@@ -137,12 +140,16 @@ def total(tables):
     return ks, out
 
 
+def _end(day):
+    """Khung cuối phiên phải từ giờ này trở đi mới coi là ảnh đóng cửa."""
+    return dt.time(12, 45) if day.isoformat() in EARLY else dt.time(15, 45)
+
+
 def closing(ticker, day):
     """Ảnh lúc đóng cửa: (epoch, giá, [(kỳ, strikes, {greek: (call, put)})], các kỳ nguồn không trả). 0DTE đứng đầu nếu có.
     Kỳ nào hỏi lỗi tạm thời (mất mạng, quá hạn mức) thì báo lỗi luôn, để không vẽ mức từ một tổng thiếu."""
     at, spot, k0, t0, _ = trtrade.frames(ticker, day)[-1]
-    end = dt.time(12, 45) if day.isoformat() in EARLY else dt.time(15, 45)
-    if et(at).time() < end:
+    if et(at).time() < _end(day):
         raise SourceError(f"trtrade1 thiếu khung cuối phiên {day} của {ticker}: khung sau cùng là {et(at):%H:%M}")
     when = dt.datetime.combine(day, trtrade.last(day), ET)
     exps = [e for e in trtrade.surface(ticker, day)["points"] if 0 < (e - day).days <= FAR]
@@ -164,9 +171,20 @@ def closing(ticker, day):
     return at, spot, [(day, k0, t0)] + [(e, f[2], f[3]) for e, f in got if f], [e for e, f in got if not f]
 
 
+def shut(day):
+    """Phiên `day` đã đóng cửa chưa."""
+    now = dt.datetime.now(ET)
+    return now.date() > day or now.date() == day and now.time() >= dt.time(13 if day.isoformat() in EARLY else 16)
+
+
 def before(ticker, session=None):
-    """Phiên liền trước `session` (bỏ trống: phiên mới nhất)."""
+    """(phiên đang xem, phiên lấy ảnh đóng cửa). Phiên lấy ảnh là phiên liền trước; bỏ trống `session` mà phiên mới nhất đã đóng cửa thì là chính nó.
+    Mẫu cũng vậy: chart QQQ 24/12/2026 trong phiên (Replay) ghi mức chốt 23/12, sau đóng cửa ghi mức chốt 24/12."""
     now = session or trtrade.session_day(ticker)
+    if session is None and shut(now):
+        got = trtrade.frames(ticker, now)
+        if got and et(got[-1][0]).time() >= _end(now):  # nguồn chưa đủ khung cuối phiên thì còn dùng phiên trước
+            return now, now
     days = [d for d in trtrade.sessions(ticker) if d < now]
     if not days:
         raise SourceError(f"trtrade1 chưa có phiên nào trước {now} của {ticker}")
@@ -185,8 +203,9 @@ def levels(ticker, greek="gex", session=None):
     why = None if len(ak) else f"trtrade1 chỉ có kỳ 0DTE của {ticker}, nên không có mức mọi kỳ hạn"
     note = f"Ảnh trtrade1 lúc {et(at):%H:%M} phiên {day}, {len(tables)} kỳ tới {tables[-1][0]}; không có các kỳ xa hơn"
     note += f". {MATCH.get(ticker, 'Chưa đối chiếu với Quantdecay')}" if greek == "gex" else ". Chưa đối chiếu với Quantdecay"
-    rk, rn = (ak, an) if len(ak) else (zk, zn)
+    every, zero = marks(ak, an, spot, greek), marks(zk, zn, spot, greek)
+    rk, rn, top = (ak, an, every) if len(ak) else (zk, zn, zero)
     return {"ticker": ticker, "greek": greek, "session": session.isoformat(), "date": day.isoformat(), "close": vol._r(spot, 2),
             "source": "trtrade1", "source_note": note, "lack": why, "expiries": [e.isoformat() for e, *_ in tables],
-            "missing": [e.isoformat() for e in lack], **marks(ak, an, spot, greek), "zero": marks(zk, zn, spot, greek),
-            "ranks": ranks(rk, rn)}
+            "missing": [e.isoformat() for e in lack], **every, "zero": zero,
+            "ranks": ranks(rk, rn, {top[k] for k in ("call_resistance", "put_support", "gamma_wall")})}

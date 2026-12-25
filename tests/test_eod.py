@@ -52,8 +52,14 @@ class Marks(unittest.TestCase):
         self.assertEqual(set(eod.marks(A(1, 2), A(0, 0), 2).values()), {None})
 
     def test_ranks_by_size_without_zeros(self):
-        self.assertEqual(eod.ranks(A(1, 2, 3, 4), A(1, -5, 0, 3), 20), [2.0, 4.0, 1.0])
-        self.assertEqual(eod.ranks(A(1, 2, 3, 4), A(1, -5, 0, 3), 2), [2.0, 4.0])
+        self.assertEqual(eod.ranks(A(1, 2, 3, 4), A(1, -5, 0, 3)), [2.0, 4.0, 1.0])
+        self.assertEqual(eod.ranks(A(1, 2, 3, 4), A(1, -5, 0, 3), most=2), [2.0, 4.0])
+
+    def test_ranks_skip_named_levels_and_stop_at_ten(self):
+        """Mẫu: Γ-1 là strike lớn nhất SAU khi bỏ CR và PS mọi kỳ, và chỉ có mười hạng."""
+        self.assertEqual(eod.ranks(A(1, 2, 3, 4), A(1, -5, 2, 3), {2.0, 4.0}), [3.0, 1.0])
+        self.assertEqual(len(eod.ranks(np.arange(30.0), np.arange(1.0, 31), {29.0})), 10)
+        self.assertEqual(eod.ranks(np.arange(30.0), np.arange(1.0, 31), {29.0})[0], 28.0)
 
     def test_total_adds_by_strike(self):
         ks, net = eod.total([(A(1, 2), A(10, 20)), (A(2, 3), A(-5, 7))])
@@ -63,7 +69,7 @@ class Marks(unittest.TestCase):
 class Levels(unittest.TestCase):
     """Phiên 21/12 lấy ảnh cuối của 18/12: 0DTE là kỳ 18/12 đã đáo hạn, không phải kỳ 21/12."""
 
-    def run_levels(self, expiries, last=(15, 59), ticker="QQQ", bad=None):
+    def run_levels(self, expiries, last=(15, 59), ticker="QQQ", bad=None, newest=NEXT, shut=False):
         k0, t0 = table((664, 670, 680), (-40, 10, 50))
         frames = [(stamp(10, 0), 1.0, A(1), {}, {}), (stamp(*last), 677.45, k0, t0, {})]
 
@@ -75,7 +81,7 @@ class Levels(unittest.TestCase):
 
         every = [DAY, *expiries, *(bad or {}), DAY + dt.timedelta(200)]
         zero = lambda t, d: (k0, t0["gex"][0] + t0["gex"][1])
-        with mock.patch.object(eod, "expired", zero), mock.patch.multiple(eod.trtrade, session_day=lambda t: NEXT, sessions=lambda t: [dt.date(2026, 12, 17), DAY, NEXT],
+        with mock.patch.multiple(eod, expired=zero, shut=lambda d: shut), mock.patch.multiple(eod.trtrade, session_day=lambda t: newest, sessions=lambda t: [dt.date(2026, 12, 17), DAY, NEXT],
                                  frames=lambda t, d: frames, one_expiry=one, surface=lambda t, d: {"points": dict.fromkeys(sorted(every))}):
             return eod.levels(ticker)
 
@@ -84,9 +90,24 @@ class Levels(unittest.TestCase):
         self.assertEqual((r["session"], r["date"], r["close"]), ("2026-12-21", "2026-12-18", 677.45))
         self.assertEqual((r["call_resistance"], r["put_support"], r["gamma_wall"]), (670.0, 630.0, 630.0))
         self.assertEqual((r["zero"]["call_resistance"], r["zero"]["put_support"], r["zero"]["gamma_wall"]), (680.0, 664.0, 680.0))
-        self.assertEqual(r["ranks"], [630.0, 670.0, 680.0, 664.0])
+        self.assertEqual(r["ranks"], [680.0, 664.0])  # 670 và 630 là CR, PS mọi kỳ nên không xếp hạng; 680 và 664 là mức 0DTE thì vẫn xếp
         self.assertIsNone(r["lack"])
         self.assertIn("Chưa khớp Quantdecay trên 95%", r["source_note"])
+
+    def test_after_the_bell_uses_its_own_close(self):
+        """Đóng cửa rồi thì chart của chính phiên đó dùng mức vừa chốt, như mẫu tối 24/12/2026."""
+        far = {NEXT: table((630, 670), (-90, 70))}
+        r = self.run_levels(far, newest=DAY, shut=True)
+        self.assertEqual((r["session"], r["date"], r["put_support"]), ("2026-12-18", "2026-12-18", 630.0))
+        with mock.patch.object(eod, "closing", side_effect=lambda t, d: self.fail(d) if d == DAY else (_ for _ in ()).throw(SourceError("dừng ở đây"))), self.assertRaises(SourceError):
+            self.run_levels(far, newest=DAY, shut=True, last=(15, 40))  # nguồn chưa có khung cuối: còn dùng phiên trước
+
+    def test_closing_bell(self):
+        for now, day, want in (((2026, 12, 24, 12, 59), (2026, 12, 24), False), ((2026, 12, 24, 13, 0), (2026, 12, 24), True), ((2026, 12, 23, 13, 0), (2026, 12, 23), False),
+                               ((2026, 12, 23, 16, 0), (2026, 12, 23), True), ((2026, 12, 28, 8, 0), (2026, 12, 24), True)):
+            clock = mock.Mock(wraps=dt, time=dt.time, datetime=mock.Mock(now=lambda tz=None, n=now: dt.datetime(*n, tzinfo=ET)))
+            with mock.patch.object(eod, "dt", clock):
+                self.assertEqual(eod.shut(dt.date(*day)), want, (now, day))
 
     def test_missing_expiry_is_listed(self):
         gone = dt.date(2027, 1, 15)
@@ -103,7 +124,7 @@ class Levels(unittest.TestCase):
         self.assertEqual({r[k] for k in ("call_resistance", "put_support", "gamma_flip", "gamma_wall")}, {None})
         self.assertIn("0DTE", r["lack"])
         self.assertIn("Hầu như không khớp Quantdecay", r["source_note"])
-        self.assertEqual((r["zero"]["call_resistance"], r["ranks"][0]), (680.0, 680.0))
+        self.assertEqual((r["zero"]["call_resistance"], r["ranks"]), (680.0, [670.0]))
 
     def test_cut_session_is_refused(self):
         with self.assertRaises(SourceError):
@@ -155,19 +176,19 @@ class Route(unittest.TestCase):
 JS = """
 const { eodLevels, drawEod, EOD } = await import(process.argv[1]), out = { base: EOD };
 const zero = { call_resistance: 680, put_support: 664, gamma_flip: null, gamma_wall: 680 };
-const e = { ticker: "QQQ", greek: "gex", call_resistance: 680, put_support: 630, gamma_flip: 671.5, gamma_wall: 680, zero, ranks: [680, 630, 670, 664, 655, 640] };
+const e = { ticker: "QQQ", greek: "gex", call_resistance: 680, put_support: 630, gamma_flip: 671.5, gamma_wall: 680, zero, ranks: [670, 664, 655, 640] };
 const names = (style, d = e) => eodLevels(d, style).map((l) => `${l.name} ${l.price}`);
 out.all = names({}); out.noZero = names({ zero: false }); out.noRanks = names({ ranks: false }); out.most = [1, 3, 5].map((most) => names({ most }));
 out.gld = names({}, { ...e, lack: "chỉ có 0DTE", call_resistance: null, put_support: null, gamma_flip: null, gamma_wall: null }); out.chex = names({ ranks: false, zero: false }, { ...e, greek: "chex" });
 // vẽ thật: đếm hộp, đường và nhãn
 const paint = (style, part = "") => {
-  const r = { box: [], line: [], ink: {}, text: {}, back: [], over: false }; let from = null, ink = "";
+  const r = { box: [], line: [], ink: {}, dash: {}, text: {}, back: [], over: false }; let from = null, ink = "", dash = [];
   const g = new Proxy({}, { get: (_, k) => k === "measureText" ? (t) => ({ width: t.length * 6 }) : k === "fillRect" ? (x, y, w, h) => { if (x === 0) { r.box.push(Math.round(h * 100) / 100); if (Object.keys(r.text).length) r.over = true; } else r.back.push([x, y, w, h]); }
-    : k === "moveTo" ? (x, y) => { from = [x, y]; } : k === "lineTo" ? (x, y) => { r.line.push([from[0], x, y]); r.ink[y] = ink; if (Object.keys(r.text).length) r.over = true; } : k === "fillText" ? (t, x, y) => { r.text[t] = [Math.round(x), Math.round(y * 10) / 10]; } : () => {}, set: (_, k, v) => { if (k === "strokeStyle") ink = v; return true; } });
+    : k === "setLineDash" ? (d) => { dash = d; } : k === "moveTo" ? (x, y) => { from = [x, y]; } : k === "lineTo" ? (x, y) => { r.line.push([from[0], x, y]); r.ink[y] = ink; r.dash[y] = dash; if (Object.keys(r.text).length) r.over = true; } : k === "fillText" ? (t, x, y) => { r.text[t] = [Math.round(x), Math.round(y * 10) / 10]; } : () => {}, set: (_, k, v) => { if (k === "strokeStyle") ink = v; return true; } });
   r.tags = drawEod(g, e, { left: 0, right: 900, top: 0, bottom: 600, yOf: (p) => (690 - p) * 20 }, { style, part }).map((t) => t.price);
   return r;
 };
-out.paint = paint({}); e.gamma_flip = 679.8; out.tight = paint({ zero: false, ranks: false }).text; e.gamma_flip = 671.5; out.bare = paint({ lines: false }); out.boxes = paint({ boxes: true }); out.high = paint({ boxes: true, boxH: 0.2 }).box; out.under = paint({}, "lines"); out.over = paint({}, "labels");
+out.paint = paint({}); out.plain = paint({ ranks: false }).dash; e.gamma_flip = 679.8; out.tight = paint({ zero: false, ranks: false }).text; e.gamma_flip = 671.5; out.bare = paint({ lines: false }); out.boxes = paint({ boxes: true }); out.high = paint({ boxes: true, boxH: 0.2 }).box; out.under = paint({}, "lines"); out.over = paint({}, "labels");
 console.log(JSON.stringify(out));
 """
 
@@ -188,19 +209,19 @@ class Panel(unittest.TestCase):
         self.assertEqual([self.out["base"][k] for k in ("greek", "most", "boxH", "zero", "ranks", "lines", "boxes", "scale", "status")], ["gex", 20, 0.04, True, True, True, False, True, True])
 
     def test_named_levels_come_first(self):
-        self.assertEqual(self.out["all"], ["CR · 0DTE 680", "PS 630", "EOD Flip 671.5", "GW · 0DTE 680", "PS · 0DTE 664", "Γ-3 670", "Γ-5 655", "Γ-6 640"])  # CR và GW mọi kỳ trùng giá với 0DTE: chỉ còn nhãn 0DTE
+        self.assertEqual(self.out["all"], ["CR · 0DTE 680", "PS 630", "EOD Flip 671.5", "GW · 0DTE 680", "PS 0DTE 664", "Γ-1 670", "Γ-2 664", "Γ-3 655", "Γ-4 640"])  # CR và GW mọi kỳ trùng giá với 0DTE: một nhãn; 664 vừa là PS 0DTE vừa có hạng: hai nhãn
         self.assertEqual(self.out["noRanks"], self.out["all"][:5])
-        self.assertEqual(self.out["noZero"], ["CR 680", "PS 630", "EOD Flip 671.5", "GW 680", "Γ-3 670", "Γ-4 664", "Γ-5 655", "Γ-6 640"])
+        self.assertEqual(self.out["noZero"], ["CR 680", "PS 630", "EOD Flip 671.5", "GW 680", "Γ-1 670", "Γ-2 664", "Γ-3 655", "Γ-4 640"])
 
     def test_most_lines_counts_prices_not_labels(self):
         one, three, five = self.out["most"]
         self.assertEqual(one, ["CR · 0DTE 680", "GW · 0DTE 680"])
         self.assertEqual(three, ["CR · 0DTE 680", "PS 630", "EOD Flip 671.5", "GW · 0DTE 680"])
-        self.assertEqual(five, self.out["all"][:6])
+        self.assertEqual(five, self.out["all"][:7])
 
     def test_missing_levels_and_other_greeks(self):
-        self.assertEqual(self.out["gld"][:3], ["CR · 0DTE 680", "PS · 0DTE 664", "GW · 0DTE 680"])
-        self.assertIn("Γ-3 · 0DTE 670", self.out["gld"])
+        self.assertEqual(self.out["gld"][:3], ["CR 0DTE 680", "PS 0DTE 664", "GW 0DTE 680"])
+        self.assertIn("Γ-1 0DTE 670", self.out["gld"])
         self.assertEqual(self.out["chex"], ["CR 680", "PS 630", "EOD Flip 671.5", "CW 680"])
 
     def test_paint(self):
@@ -209,6 +230,8 @@ class Panel(unittest.TestCase):
         self.assertEqual({(a, b) for a, b, _ in p["line"]}, {(0, 900)})
         self.assertEqual({y for *_, y in p["line"]}, {200.5, 370.5, 400.5, 520.5})
         self.assertEqual(p["ink"]["200.5"], self.out["base"]["cWall"])  # CR và GW cùng 680: đường màu wall như ảnh mẫu 21/12
+        self.assertEqual((p["ink"]["520.5"], p["dash"]["520.5"]), (self.out["base"]["cRank"], []))  # 664: đường xám liền của hạng nằm trên nét đứt PS 0DTE
+        self.assertEqual((self.out["plain"]["520.5"], self.out["plain"]["200.5"]), ([5, 4], []))  # mức chỉ của 0DTE là nét đứt 5-4
         self.assertFalse(p["over"])
         self.assertEqual((p["box"], self.out["bare"]["line"], len(self.out["boxes"]["box"])), ([], [], len(p["line"])))
         self.assertEqual(self.out["bare"]["text"], p["text"])
