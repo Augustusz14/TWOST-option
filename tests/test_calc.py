@@ -317,7 +317,7 @@ class ExposureLevels(unittest.TestCase):
             ex._rest.pop("THU", None)
 
     def test_all_expiries_note_says_it_is_below_95(self):
-        """Chỉ All của QQQ lúc phiên mở mới cộng theo cách mới, và lúc đó ghi chú phải nói chưa đạt 95%."""
+        """Chỉ All của QQQ lúc phiên mở mới cộng theo cách mới; ghi chú nói chưa đạt 95% ở mọi nhóm, trừ kỳ từ 8 ngày lúc phiên mở."""
         from server import exposure as ex
         day, when = dt.date(2026, 12, 24), dt.datetime(2026, 12, 24, 11, 0, tzinfo=ET)
         k, n = np.array([675.0, 680, 685]), np.ones(3)
@@ -328,13 +328,55 @@ class ExposureLevels(unittest.TestCase):
         gex._book = lambda tk, scope, dead=True: (b, [day], when, dict(q))
         ex._realtime, ex._live_all = (lambda *a: (None, None)), (lambda *a: got)
         try:
-            for ticker, opened, part, marked in (("QQQ", True, True, True), ("QQQ", True, None, False), ("QQQ", False, True, False), ("SPY", True, True, False)):
+            for ticker, opened, part, new in (("QQQ", True, True, True), ("QQQ", True, None, False), ("QQQ", False, True, False), ("SPY", True, True, False)):
                 got, ex._open = (k, n * 9, n * -5) if part else None, lambda d, now=None: opened
                 d = ex.exposure(ticker)
-                self.assertEqual("chưa đạt 95%" in (d["source_note"] or ""), marked, (ticker, opened, part))
-                self.assertEqual(d["balance"] == [27, -15], marked)
+                self.assertIn("chưa đạt 95%", d["source_note"], (ticker, opened, part))
+                self.assertEqual(d["match_note"].startswith("Số lúc phiên đã đóng cửa"), not opened)
+                self.assertEqual(d["balance"] == [27, -15], new)
+            self.assertEqual(ex.exposure("QQQ", "dex")["match_note"], ex.GREEK_NOTE)
+            self.assertIsNone(ex.exposure("GLD")["match_note"])
         finally:
             gex._book, ex._realtime, ex._open, ex._live_all = keep
+
+    def test_every_group_has_a_note_and_only_far_ones_pass(self):
+        from server import exposure as ex
+        day = dt.date(2026, 12, 24)
+        self.assertEqual([ex._group(e, day) for e in (None, day, dt.date(2026, 12, 25), dt.date(2026, 12, 31), dt.date(2027, 1, 1))], ["all", "0dte", "near", "near", "far"])
+        self.assertEqual(set(ex.NOTES), {(tk, g) for tk in ("QQQ", "SPY") for g in ("all", "0dte", "near", "far")})
+        for (_, g), text in ex.NOTES.items():
+            self.assertEqual("chưa đạt 95%" in text, g != "far", text)
+
+    def test_estimated_volume_only_in_qqq_0dte_and_all_while_open(self):
+        """Ước lượng khối lượng 0DTE: call ở trên giá, put ở dưới giá, chỉ QQQ, chỉ khi phiên mở, chỉ GEX."""
+        from server import exposure as ex
+        day, when = dt.date(2026, 12, 24), dt.datetime(2026, 12, 24, 11, 0, tzinfo=ET)
+        k, n = np.arange(676.0, 687), np.ones(11)
+        b = {"k": np.r_[k, k], "sign": np.r_[n, -n], "oi": np.r_[n, n] * 100, "vol": np.r_[n, n] * 0, "iv": np.r_[n, n] * .2,
+             "exp": np.r_[n, n] * day.toordinal(), "ratio": np.r_[n, n], "round": np.r_[n, n] * 0}
+        frame = when.timestamp(), 681.0, k, {g: (n * 50, n * -50) for g in ex.GREEKS}, {"gamma": n * .05}
+        keep = gex._book, ex._realtime, ex._open, ex._live_all, ex.trtrade.spots, gex.volume_est, gex.frame_unit
+        gex._book = lambda tk, scope, dead=True: (b, [day], when, {"spot": 681.0, "day": day, "at": when, "ticker": tk, "want": 1})
+        ex._realtime, ex._live_all, ex.trtrade.spots = (lambda *a: (frame, None)), (lambda *a: None), (lambda *a: [(when.timestamp(), 681.0)])
+        gex.volume_est, gex.frame_unit = (lambda ks, p: (np.full((1, len(ks)), 7.0), np.full((1, len(ks)), 3.0))), (lambda fr, ks, s: np.ones(len(ks)))
+        try:
+            def got(tk, opened, exp="all", greek="gex"):
+                ex._open = lambda d, now=None: opened
+                d = ex.exposure(tk, greek, exp)
+                return d, np.array([r[1:] for r in d["rows"]])
+            for exp in ("all", day.isoformat()):
+                (on, a), (off, z) = got("QQQ", True, exp), got("QQQ", False, exp)
+                self.assertEqual((on["estimated"], off["estimated"]), (True, False))
+                np.testing.assert_allclose((a - z)[:, 0], np.where(k > 681, 7, 0))
+                np.testing.assert_allclose((a - z)[:, 1], np.where(k > 681, 0, -3))
+                self.assertIn("ước lượng", on["match_note"])
+                self.assertNotIn("ước lượng", off["match_note"])
+            for tk, greek in (("SPY", "gex"), ("QQQ", "dex")):
+                (on, a), (_, z) = got(tk, True, "all", greek), got(tk, False, "all", greek)
+                self.assertFalse(on["estimated"])
+                np.testing.assert_allclose(a, z)
+        finally:
+            gex._book, ex._realtime, ex._open, ex._live_all, ex.trtrade.spots, gex.volume_est, gex.frame_unit = keep
 
     def test_live_gex_only_while_the_session_is_open(self):
         from server import exposure as ex
@@ -346,8 +388,10 @@ class ExposureLevels(unittest.TestCase):
         on = lambda tk, e, h=11: ex._live_on(tk, dt.date(2026, 12, 23), e, at(23, h, 0))
         self.assertTrue(on("QQQ", dt.date(2026, 12, 31)))
         self.assertTrue(on("SPY", dt.date(2026, 12, 31)))
-        # Nhóm chưa qua 95% thì giữ số cũ: kỳ 7 ngày trở xuống, mọi kỳ, mã khác, và lúc đã đóng cửa.
-        self.assertFalse(on("QQQ", dt.date(2026, 12, 30)) or on("QQQ", None) or on("GLD", dt.date(2026, 12, 31)) or on("QQQ", dt.date(2026, 12, 31), 17))
+        # QQQ kỳ 1-7 ngày cũng dùng (chưa qua 95% nhưng không mức nào kém cách cũ); SPY kỳ đó thì PS kém đi nên giữ cách cũ.
+        self.assertTrue(on("QQQ", dt.date(2026, 12, 24)) and on("QQQ", dt.date(2026, 12, 30)))
+        self.assertFalse(on("SPY", dt.date(2026, 12, 30)) or on("QQQ", dt.date(2026, 12, 23)))
+        self.assertFalse(on("QQQ", None) or on("GLD", dt.date(2026, 12, 31)) or on("QQQ", dt.date(2026, 12, 31), 17))
         listed = [dt.date(2026, 12, d) for d in (23, 24, 28, 29, 30, 31)] + [dt.date(2027, 1, 7), dt.date(2027, 1, 8)]
         self.assertEqual([d.day for d in listed if ex._weekly(d, listed)], [24, 31, 8])
 
@@ -390,7 +434,16 @@ class GreekLevels(unittest.TestCase):
         vx = ex.greek_levels(k, -net, 678, "vex")
         self.assertEqual((vx["call_resistance"], vx["put_support"], vx["wall"]), (685.0, 670.0, 685.0))
         self.assertEqual(ex.greek_levels(k, net, 678, "gex")["flip"], 677.5)  # gex cũng nhận chiều dương sang âm
-        self.assertIsNone(ex.greek_levels(k, net, 683, "gex")["flip"])       # cách giá 0,8%: quá cửa sổ 0,684%
+        for g in ex.GREEKS:
+            self.assertIsNone(ex.greek_levels(k, net, 683, g)["flip"])       # cách giá 0,8%: quá cửa sổ 0,684%
+
+    def test_levels_ignore_the_side_of_price_for_every_greek(self):
+        """Mẫu 23/12, DEX kỳ 31/12, giá khoảng 670: CR 660 nằm dưới giá, PS và wall 695 nằm trên giá."""
+        from server import exposure as ex
+        k, net = np.array([650.0, 660, 670, 680, 695]), np.array([2.0, 6, 1, -3, -8])
+        for g, sign in (("gex", 1), ("dex", 1), ("vex", 1), ("chex", -1)):
+            lv = ex.greek_levels(k, sign * net, 670, g)
+            self.assertEqual((lv["call_resistance"], lv["put_support"], lv["wall"]), (660.0, 695.0, 695.0), g)
 
 
 class Balance(unittest.TestCase):

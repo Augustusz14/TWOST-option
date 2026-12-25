@@ -8,7 +8,7 @@ export const EXPO = { greek: "gex", session: "", exp: "all", width: 140, levels:
 
 // Mức theo greek đang xem (server: greek_levels) và tên nhãn trục như mẫu:
 // GEX: CALL RESISTANCE, PUT SUPPORT, GAMMA FLIP, GAMMA WALL; VEX: không có nhãn wall; CHEX: CHARM FLIP, CHARM WALL.
-// DEX: mẫu mới thấy CALL RESISTANCE; DELTA FLIP và DELTA WALL là tên tự chọn, chưa thấy trên mẫu.
+// DEX: DELTA FLIP, DELTA WALL (đã thấy trên trang Exposure của mẫu, đọc 21 và 23/12/2026).
 const MARK = { gex: ["GAMMA FLIP", "GAMMA WALL"], dex: ["DELTA FLIP", "DELTA WALL"], vex: ["VANNA FLIP", "VANNA WALL"], chex: ["CHARM FLIP", "CHARM WALL"] };
 export function greekMarks(d) {
   const L = d.levels, G = d.greek_levels || { call_resistance: L.call_resistance, put_support: L.put_support, flip: L.gamma_flip, wall: L.gamma_wall };

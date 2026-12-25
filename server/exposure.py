@@ -25,16 +25,33 @@ ROWS = 51
 # trtrade1 không có số nào sinh ra s nên bộ số này học từ mẫu ngày 23/12/2026, rồi giữ nguyên để chấm ngày 24/12 (5 lượt, 22:50 tới 00:30 giờ máy):
 #   QQQ kỳ từ LIVE_DAYS ngày, n=30: CR 29, PS 30, flip 29, wall 29, từng strike 98%.   SPY, n=29: cả bốn mức 29, từng strike 93%.
 # Mới đo khi QQQ ở 670-683 và SPY ở 728-741 (hai ngày), và nấc thứ tư phía dưới của SPY (10.3) là nội suy.
-# Chưa qua 95%: kỳ 1-7 ngày (SPY CR 12/20) và All, vì mẫu cộng khối lượng trong ngày, trtrade1 không cho theo từng hợp đồng. Kỳ 1-7 ngày giữ số cũ.
-# ALL_LIVE: mã mà All cộng theo _live_all dù chưa qua 95%, vì hơn hẳn cách cũ ở cùng 5 lượt (QQQ, n=5: CR 5, PS 4, flip 3, wall 5; cách cũ 4, 0, 3, 4).
-# SPY không bật: CR và wall kém cách cũ (3 so với 5).
+# LIVE_DAYS: từ kỳ mấy ngày thì dùng live_gex. QQQ dùng cho cả kỳ 1-7 ngày dù chưa qua 95%, vì cùng đầu vào thì không mức nào kém cách cũ (23 và 24/12, n=64:
+#   CR 56, PS 64, flip 51, wall 50; cách cũ 51, 64, 50, 38). Riêng ngày để riêng 24/12 (n=36) thì bốn mức gần như bằng nhau, 30/36/35/30 so với 29/36/35/29, chỉ
+#   từng strike là hơn rõ: 38% lên 47% ở 20 bảng định trước. SPY kỳ 1-7 ngày giữ cách cũ: CR và wall hơn, nhưng PS kém đi (27 so với 33 trên 40).
+# ALL_LIVE: mã mà All cộng theo _live_all dù chưa qua 95%, vì hơn hẳn cách cũ. SPY không bật: CR và wall kém cách cũ (3 so với 5 trên 5 lượt).
+# 0DTE và All của QQQ còn cộng khối lượng 0DTE ƯỚC LƯỢNG từ đường giá (gex.volume_est, bộ số học 08 tới 22/12, không chỉnh lại). Chấm 23 và 24/12, 16 lượt
+#   (data/ours/exposure-thu, vòng 86-90): All flip 11, không cộng thì 6; 0DTE CR 6, PS 4, flip 10, wall 6, không cộng thì 4, 1, 4, 4. Kỳ 1-7 ngày cộng vào không hơn.
+#   Phần hơn của All chỉ từ một ngày: flip 23/12 từ 0 lên 7 trên 7, còn 24/12 từ 6 xuống 4 trên 9; từng strike thì hơn ở cả hai ngày. Có phiên mới thì chấm lại.
 LIVE_RATE = 0.047
 SECOND = {"QQQ": ((3.2, 6.25, 8.64, 10.8, 12.7), (3.67, 6.43, 8.85, 11.1, 13.8)),
           "SPY": ((3.31, 6.0, 8.29, 10.3, 12.3), (3.72, 7.48, 11.5, 14.8))}
-LIVE_DAYS = 8
+LIVE_DAYS = {"QQQ": 1, "SPY": 8}
 ALL_LIVE = ("QQQ",)
-ALL_NOTE = ("All expiries của QQQ lúc phiên mở cộng theo cách của trang mẫu, chưa đạt 95%: mới đo một phiên (24/12/2026), 5 lượt, "
-            "Call Resistance đúng 5/5, Put Support 4/5, Gamma Flip 3/5, Gamma Wall 5/5")
+_EST = "có cộng khối lượng 0DTE ước lượng từ đường giá"
+_SCORE = "chưa đạt 95% so với Quantdecay. Đo lúc phiên mở, {}: Call Resistance {}, Put Support {}, Gamma Flip {}, Gamma Wall và peak {}"
+# Câu ghi trên tool cho GEX lúc phiên mở, theo (mã, nhóm kỳ hạn). Số là của đúng cách đang chạy, đo trên dữ liệu đã lưu: v90_sosanh.py (23 và 24/12/2026, trong đó
+# SECOND học từ 23/12 nên ngày đó không phải phiên để riêng cho kỳ sau 0DTE), riêng SPY All và kỳ từ 8 ngày lấy từ bản khoá trước 24/12 (cham_nac.py).
+NOTES = {("QQQ", "all"): f"QQQ, All expiries: {_EST}, " + _SCORE.format("16 lượt trong 2 ngày", "15/16", "15/16", "11/16", "15/16"),
+         ("QQQ", "0dte"): f"QQQ, 0DTE: {_EST}, " + _SCORE.format("16 lượt trong 2 ngày", "6/16", "4/16", "10/16", "6/16"),
+         ("QQQ", "near"): "QQQ, kỳ 1 đến 7 ngày: " + _SCORE.format("64 bảng trong 2 ngày", "56/64", "64/64", "51/64", "50/64"),
+         ("QQQ", "far"): "QQQ, kỳ từ 8 ngày: trên 95% so với Quantdecay ở phiên để riêng 24/12/2026 (30 bảng): 29, 30, 29, 29",
+         ("SPY", "all"): "SPY, All expiries: " + _SCORE.format("5 lượt ngày 24/12", "5/5", "0/5", "3/5", "5/5"),
+         ("SPY", "0dte"): "SPY, 0DTE: " + _SCORE.format("11 lượt trong 2 ngày", "10/11", "1/11", "3/11", "10/11"),
+         ("SPY", "near"): "SPY, kỳ 1 đến 7 ngày: " + _SCORE.format("40 bảng trong 2 ngày", "20/40", "33/40", "30/40", "19/40"),
+         ("SPY", "far"): "SPY, kỳ từ 8 ngày: trên 95% so với Quantdecay ở phiên để riêng 24/12/2026 (29 bảng): 29, 29, 29, 29"}
+CLOSED_NOTE = ("Số lúc phiên đã đóng cửa chưa đạt 95% so với Quantdecay: từng kỳ hạn của QQQ, 42 bảng của bốn phiên để riêng, Call Resistance 36, "
+               "Put Support 36, Gamma Flip 33, Gamma Wall 35")
+GREEK_NOTE = "DEX, VEX, CHEX: chưa đạt 95% so với Quantdecay. Mới có 12 bảng Exposure để so (21 và 23/12/2026)"
 INTERVALS = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "D": "D", "W": "W"}
 
 
@@ -74,21 +91,14 @@ def _levels(ks, net, s):
 
 
 def greek_levels(ks, net, s, greek):
-    """Mức theo greek đang chọn, như trục của trang Exposure mẫu đổi nhãn theo greek (VANNA FLIP, CHARM WALL...).
-    gex lấy flip theo gex.flip (cả hai chiều, trong 0,684% quanh giá); greek khác cũng nhận hai chiều, nhưng trong 1,5% (chưa đối chiếu lại)."""
-    if greek == "gex":
-        lv = _levels(ks, net, s)
-        return {"call_resistance": lv["call_resistance"], "put_support": lv["put_support"],
-                "flip": lv["gamma_flip"], "wall": lv["gamma_wall"]}
-    # Đối chiếu kỳ 2026-12-23 (đọc 21/12): CHEX của mẫu lấy CR là strike âm nhất từ giá trở lên, PS là strike dương nhất
-    # từ giá trở xuống (ngược dấu với GEX). Wall là CR hoặc PS, cái nào có |net| lớn hơn. Khớp 12/12 mức của kỳ đó.
-    up, dn = gex.walls(ks, -net if greek == "chex" else net, s, 1)
-    cr, ps = (up[0] if up else None), (dn[0] if dn else None)
-    wall = max((v for v in (cr, ps) if v is not None), key=lambda v: abs(net[ks == v][0]), default=None)
-    x = np.concatenate([gex.crossings(ks, net), gex.crossings(ks, -net)])
-    near = x[np.argmin(np.abs(x - s))] if len(x) else math.nan
-    return {"call_resistance": cr, "put_support": ps,
-            "flip": vol._r(near, 2) if abs(near - s) <= s * gex.FLIP_WINDOW else None, "wall": wall}
+    """Mức theo greek đang chọn, như trục của trang Exposure mẫu đổi nhãn theo greek (VANNA FLIP, CHARM WALL...). Mọi greek dùng chung quy tắc
+    của GEX (_levels), riêng CHEX đổi dấu: CR là strike âm nhất, PS là strike dương nhất.
+    Trước 25/12/2026 DEX, VEX, CHEX chỉ nhận CR từ giá trở lên, PS từ giá trở xuống. Mẫu không vậy: DEX ngày 23/12 giá 670, CR 660 và PS 695. Trên số
+    trtrade1 cùng lúc (3 bảng DEX), CR, PS, wall đúng 0/3 với quy tắc cũ, 3/3 với quy tắc này (data/ours/exposure-thu/v85_peak.py); EOD levels của mẫu, 5 phiên
+    16-23/12: DEX CR, PS, flip, wall từ 0, 0, 4, 0 lên 3, 1, 4, 2, còn VEX và CHEX 12 bảng ra giống hệt. Flip trong 0,684% cho ba greek này là lấy
+    theo GEX: chưa có lượt đọc nào phân biệt được với cửa sổ 1,5% cũ."""
+    lv = _levels(ks, -net if greek == "chex" else net, s)
+    return {"call_resistance": lv["call_resistance"], "put_support": lv["put_support"], "flip": lv["gamma_flip"], "wall": lv["gamma_wall"]}
 
 
 def _balance(call, put):
@@ -141,7 +151,7 @@ def _open(day, now=None):
 
 def _live_on(ticker, day, want, now=None):
     """Có dùng live_gex cho kỳ `want` không (None là mọi kỳ)."""
-    return ticker in SECOND and want is not None and (want - day).days >= LIVE_DAYS and _open(day, now)
+    return ticker in SECOND and want is not None and (want - day).days >= LIVE_DAYS[ticker] and _open(day, now)
 
 
 def _weekly(e, listed):
@@ -244,6 +254,23 @@ def _live_all(ticker, day, s, at, front_b, frame):
     return ks, call, put
 
 
+def _group(want, day):
+    """Nhóm kỳ hạn dùng để chấm: all, 0dte, near (1-7 ngày), far (từ 8 ngày)."""
+    n = None if want is None else (want - day).days
+    return "all" if n is None else "0dte" if n <= 0 else "near" if n < 8 else "far"
+
+
+def _with_est(ticker, day, s, frame, table):
+    """`table` (strikes, call, put) GEX có 0DTE bên trong, cộng khối lượng 0DTE ước lượng từ đường giá tới lúc này (gex.volume_est)."""
+    ks, call, put = table
+    prices = [p for _, p in trtrade.held(trtrade.spots(ticker, day))[0]]
+    if not frame or not prices:
+        return table
+    calls, puts = (v[-1] for v in gex.volume_est(ks, prices))
+    add = gex.est_cell(frame, ks, s, calls, puts)
+    return ks, call + np.maximum(add, 0), put + np.minimum(add, 0)
+
+
 def _round_ratio(one, frame, s):
     """GEX trtrade1 là gamma thường, nên nhân theo tỉ lệ phần hiệu chỉnh ở strike tròn (gex.round_gamma).
     Heat Tracker bỏ hiệu chỉnh này (gex._plain) còn Exposure giữ, vì số đo khác nhau. Trang Exposure của mẫu, 21/12/2026 18:50, lệch ở
@@ -291,9 +318,12 @@ def exposure(ticker, greek="gex", exp="all"):
             c[i], p[i] = frame[3][name][0] * up, frame[3][name][1] * up
         return ks, c, p
 
-    gk, gc, gp = live or table("gex", want, fr)
+    opened = front == day and _open(day)
+    est = opened and ticker in gex.EST_TICKERS
+    plus = lambda t, on: _with_est(ticker, day, s, fr0, t) if est and on else t
+    gk, gc, gp = plus(live or table("gex", want, fr), want is None or want == front)
     ks, call, put = (gk, gc, gp) if greek == "gex" else table(greek, want, fr)
-    zk, zc, zp = (gk, gc, gp) if want == front else table("gex", front, fr0)
+    zk, zc, zp = (gk, gc, gp) if want == front else plus(table("gex", front, fr0), True)
     k0, c0, p0 = (ks, call, put) if want == front else (zk, zc, zp) if greek == "gex" else table(greek, front, fr0)
     real = (call != 0) | (put != 0)  # nguồn trả cả strike không có hợp đồng, toàn số 0
     ks, call, put = ks[real], call[real], put[real]
@@ -302,9 +332,12 @@ def exposure(ticker, greek="gex", exp="all"):
     mid = int(np.argmin(np.abs(ks - s)))
     lo = max(0, min(mid - ROWS // 2, len(ks) - ROWS))
     part = slice(lo, lo + ROWS)
+    note = GREEK_NOTE if greek != "gex" else NOTES.get((ticker, _group(want, day))) if opened else CLOSED_NOTE if ticker in SECOND else None
     return {
         "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(s, 2), "option_time": at.isoformat(timespec="seconds"),
-        **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q), ALL_NOTE if live and want is None else None) if x) or None,
+        **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q), note) if x) or None,
+        "match_note": note,  # câu cho người xem: nhóm đang chọn đã qua 95% so với mẫu chưa
+        "estimated": bool(est) and greek == "gex" and (want is None or want == front),  # có cộng khối lượng ước lượng
         "adjusted": greek == "gex" and want != front and (bool(live) or ticker in gex.ROUND_TICKERS),
         "gex_time": (et(fr[0]) if fr else at).isoformat(timespec="seconds"),
         "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
@@ -480,10 +513,12 @@ def _past(ticker, greek, exp, day):
     k, call, put = ks[real], call[real], put[real]
     mid = int(np.argmin(np.abs(k - spot)))
     lo = max(0, min(mid - ROWS // 2, len(k) - ROWS))
+    note = GREEK_NOTE if greek != "gex" else CLOSED_NOTE if ticker in SECOND else None
     return {
         "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(spot, 2), "session": day.isoformat(),
         "option_time": when.isoformat(timespec="seconds"), "source": "trtrade1",
-        "source_note": f"Phiên cũ: số trtrade1 lúc {when:%H:%M}; riêng 0DTE chỉ có các strike quanh giá khoảng 5%.",
+        "source_note": f"Phiên cũ: số trtrade1 lúc {when:%H:%M}; riêng 0DTE chỉ có các strike quanh giá khoảng 5%." + (f" {note}" if note else ""),
+        "match_note": note,
         "adjusted": greek == "gex" and ticker in gex.ROUND_TICKERS,
         "gex_time": et(max(f[0] for _, f in got)).isoformat(timespec="seconds"),
         "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
