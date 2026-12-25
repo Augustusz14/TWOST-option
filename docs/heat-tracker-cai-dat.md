@@ -163,7 +163,8 @@ Số từ trtrade1, QQQ khung 1m, bật ước lượng, đúng quy tắc đang 
 | 15/12 | 47 | 100 | 80 | | 24/12 | 59 | 100 | 77 |
 | 16/12 | 46 | 100 | 57 | | **Trung bình** | **76** | **84** | **77** |
 
-Cả ba mức cùng trên 80% chỉ có ở 3 trên 13 phiên: 10, 14 và 18/12. Các con số 77, 84, 78% ghi ở chỗ khác tính 24/12 tới 12:05; bảng này tính tới 12:36.
+Cả ba mức cùng trên 80% chỉ có ở 3 trên 13 phiên: 10, 14 và 18/12. Các con số 77, 84, 78% ghi ở chỗ khác tính 24/12 tới 12:05; bảng này tính tới 12:36. Số 24/12 ở bảng chấm lúc đang phiên; chấm lại
+bằng số trtrade1 sau đóng cửa thì gần như không đổi: CR 58, PS 100, flip 77%.
 
 Đã biết:
 
