@@ -29,7 +29,8 @@ ROWS = 51
 #   CR 56, PS 64, flip 51, wall 50; cách cũ 51, 64, 50, 38). Riêng ngày để riêng 24/12 (n=36) thì bốn mức gần như bằng nhau, 30/36/35/30 so với 29/36/35/29, chỉ
 #   từng strike là hơn rõ: 38% lên 47% ở 20 bảng định trước. SPY kỳ 1-7 ngày giữ cách cũ: CR và wall hơn, nhưng PS kém đi (27 so với 33 trên 40).
 # ALL_LIVE: mã mà All cộng theo _live_all dù chưa qua 95%, vì hơn hẳn cách cũ. SPY không bật: CR và wall kém cách cũ (3 so với 5 trên 5 lượt).
-# 0DTE và All của QQQ còn cộng khối lượng 0DTE ƯỚC LƯỢNG từ đường giá (gex.volume_est, bộ số học 08 tới 22/12, không chỉnh lại). Chấm 23 và 24/12, 16 lượt
+# est=1 (nút người dùng tự bật, mặc định TẮT): 0DTE và All của QQQ cộng thêm khối lượng 0DTE ƯỚC LƯỢNG từ đường giá (gex.volume_est, bộ số học 08 tới 22/12, không
+#   chỉnh lại). Chỉ GEX, chỉ lúc phiên mở. Chấm 23 và 24/12, 16 lượt
 #   (data/ours/exposure-thu, vòng 86-90): All flip 11, không cộng thì 6; 0DTE CR 6, PS 4, flip 10, wall 6, không cộng thì 4, 1, 4, 4. Kỳ 1-7 ngày cộng vào không hơn.
 #   Phần hơn của All chỉ từ một ngày: flip 23/12 từ 0 lên 7 trên 7, còn 24/12 từ 6 xuống 4 trên 9; từng strike thì hơn ở cả hai ngày. Có phiên mới thì chấm lại.
 LIVE_RATE = 0.047
@@ -37,18 +38,22 @@ SECOND = {"QQQ": ((3.2, 6.25, 8.64, 10.8, 12.7), (3.67, 6.43, 8.85, 11.1, 13.8))
           "SPY": ((3.31, 6.0, 8.29, 10.3, 12.3), (3.72, 7.48, 11.5, 14.8))}
 LIVE_DAYS = {"QQQ": 1, "SPY": 8}
 ALL_LIVE = ("QQQ",)
-_EST = "có cộng khối lượng 0DTE ước lượng từ đường giá"
 _SCORE = "chưa đạt 95% so với Quantdecay. Đo lúc phiên mở, {}: Call Resistance {}, Put Support {}, Gamma Flip {}, Gamma Wall và peak {}"
 # Câu ghi trên tool cho GEX lúc phiên mở, theo (mã, nhóm kỳ hạn). Số là của đúng cách đang chạy, đo trên dữ liệu đã lưu: v90_sosanh.py (23 và 24/12/2026, trong đó
 # SECOND học từ 23/12 nên ngày đó không phải phiên để riêng cho kỳ sau 0DTE), riêng SPY All và kỳ từ 8 ngày lấy từ bản khoá trước 24/12 (cham_nac.py).
-NOTES = {("QQQ", "all"): f"QQQ, All expiries: {_EST}, " + _SCORE.format("16 lượt trong 2 ngày", "15/16", "15/16", "11/16", "15/16"),
-         ("QQQ", "0dte"): f"QQQ, 0DTE: {_EST}, " + _SCORE.format("16 lượt trong 2 ngày", "6/16", "4/16", "10/16", "6/16"),
+NOTES = {("QQQ", "all"): "QQQ, All expiries: " + _SCORE.format("16 lượt trong 2 ngày", "15/16", "15/16", "6/16", "15/16"),
+         ("QQQ", "0dte"): "QQQ, 0DTE: " + _SCORE.format("16 lượt trong 2 ngày", "4/16", "1/16", "4/16", "4/16"),
          ("QQQ", "near"): "QQQ, kỳ 1 đến 7 ngày: " + _SCORE.format("64 bảng trong 2 ngày", "56/64", "64/64", "51/64", "50/64"),
          ("QQQ", "far"): "QQQ, kỳ từ 8 ngày: trên 95% so với Quantdecay ở phiên để riêng 24/12/2026 (30 bảng): 29, 30, 29, 29",
          ("SPY", "all"): "SPY, All expiries: " + _SCORE.format("5 lượt ngày 24/12", "5/5", "0/5", "3/5", "5/5"),
          ("SPY", "0dte"): "SPY, 0DTE: " + _SCORE.format("11 lượt trong 2 ngày", "10/11", "1/11", "3/11", "10/11"),
          ("SPY", "near"): "SPY, kỳ 1 đến 7 ngày: " + _SCORE.format("40 bảng trong 2 ngày", "20/40", "33/40", "30/40", "19/40"),
          ("SPY", "far"): "SPY, kỳ từ 8 ngày: trên 95% so với Quantdecay ở phiên để riêng 24/12/2026 (29 bảng): 29, 29, 29, 29"}
+# Cùng 16 lượt, khi nút ước lượng khối lượng đang bật và thật sự có cộng.
+_EST = "đang cộng khối lượng 0DTE ước lượng từ đường giá, "
+EST_NOTES = {"all": f"QQQ, All expiries: {_EST}" + _SCORE.format("16 lượt trong 2 ngày", "15/16", "15/16", "11/16", "15/16")
+             + ". Phần hơn của Gamma Flip chỉ từ ngày 23/12 (0 lên 7 trên 7); ngày 24/12 giảm từ 6 xuống 4 trên 9",
+             "0dte": f"QQQ, 0DTE: {_EST}" + _SCORE.format("16 lượt trong 2 ngày", "6/16", "4/16", "10/16", "6/16")}
 CLOSED_NOTE = ("Số lúc phiên đã đóng cửa chưa đạt 95% so với Quantdecay: từng kỳ hạn của QQQ, 42 bảng của bốn phiên để riêng, Call Resistance 36, "
                "Put Support 36, Gamma Flip 33, Gamma Wall 35")
 GREEK_NOTE = "DEX, VEX, CHEX: chưa đạt 95% so với Quantdecay. Mới có 12 bảng Exposure để so (21 và 23/12/2026)"
@@ -261,13 +266,16 @@ def _group(want, day):
 
 
 def _with_est(ticker, day, s, frame, table):
-    """`table` (strikes, call, put) GEX có 0DTE bên trong, cộng khối lượng 0DTE ước lượng từ đường giá tới lúc này (gex.volume_est)."""
+    """`table` (strikes, call, put) GEX có 0DTE bên trong, cộng khối lượng 0DTE ước lượng từ đường giá tới lúc này (gex.volume_est).
+    Không có gì để cộng thì trả lại đúng `table`, để nơi gọi biết là số chưa đổi."""
     ks, call, put = table
     prices = [p for _, p in trtrade.held(trtrade.spots(ticker, day))[0]]
     if not frame or not prices:
         return table
     calls, puts = (v[-1] for v in gex.volume_est(ks, prices))
     add = gex.est_cell(frame, ks, s, calls, puts)
+    if not np.any(add):
+        return table
     return ks, call + np.maximum(add, 0), put + np.minimum(add, 0)
 
 
@@ -289,8 +297,9 @@ def _round_ratio(one, frame, s):
     return out
 
 
-def exposure(ticker, greek="gex", exp="all"):
-    """Greek theo strike của phiên mới nhất. Sang ngày mới thì kỳ đã đáo hạn không còn trong tổng."""
+def exposure(ticker, greek="gex", exp="all", est=False):
+    """Greek theo strike của phiên mới nhất. Sang ngày mới thì kỳ đã đáo hạn không còn trong tổng.
+    est: cộng khối lượng 0DTE ước lượng vào GEX của 0DTE và All (chỉ gex.EST_TICKERS, lúc phiên mở); mặc định không cộng."""
     full, exps, at, q = gex._book(ticker, "all", dead=False)
     front_b, fexp, *_ = gex._book(ticker, "0dte", dead=False)
     s, front, day = q["spot"], fexp[0], q["day"]
@@ -319,11 +328,15 @@ def exposure(ticker, greek="gex", exp="all"):
         return ks, c, p
 
     opened = front == day and _open(day)
-    est = opened and ticker in gex.EST_TICKERS
-    plus = lambda t, on: _with_est(ticker, day, s, fr0, t) if est and on else t
-    gk, gc, gp = plus(live or table("gex", want, fr), want is None or want == front)
+    on = est and opened and greek == "gex" and ticker in gex.EST_TICKERS
+    plus = lambda t: _with_est(ticker, day, s, fr0, t) if on else t
+    plain = live or table("gex", want, fr)
+    main = plus(plain) if want is None or want == front else plain
+    gk, gc, gp = main
     ks, call, put = (gk, gc, gp) if greek == "gex" else table(greek, want, fr)
-    zk, zc, zp = (gk, gc, gp) if want == front else plus(table("gex", front, fr0), True)
+    plain0 = plain if want == front else table("gex", front, fr0)
+    zero = main if want == front else plus(plain0)
+    zk, zc, zp = zero
     k0, c0, p0 = (ks, call, put) if want == front else (zk, zc, zp) if greek == "gex" else table(greek, front, fr0)
     real = (call != 0) | (put != 0)  # nguồn trả cả strike không có hợp đồng, toàn số 0
     ks, call, put = ks[real], call[real], put[real]
@@ -332,12 +345,13 @@ def exposure(ticker, greek="gex", exp="all"):
     mid = int(np.argmin(np.abs(ks - s)))
     lo = max(0, min(mid - ROWS // 2, len(ks) - ROWS))
     part = slice(lo, lo + ROWS)
-    note = GREEK_NOTE if greek != "gex" else NOTES.get((ticker, _group(want, day))) if opened else CLOSED_NOTE if ticker in SECOND else None
+    added, group = main is not plain, _group(want, day)
+    note = GREEK_NOTE if greek != "gex" else EST_NOTES[group] if added else NOTES.get((ticker, group)) if opened else CLOSED_NOTE if ticker in SECOND else None
     return {
         "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(s, 2), "option_time": at.isoformat(timespec="seconds"),
         **gex.coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, gex.lack_note(q), note) if x) or None,
         "match_note": note,  # câu cho người xem: nhóm đang chọn đã qua 95% so với mẫu chưa
-        "estimated": bool(est) and greek == "gex" and (want is None or want == front),  # có cộng khối lượng ước lượng
+        "est": bool(est), "estimated": added, "estimated_0dte": zero is not plain0,  # nút đang bật; nhóm đang xem, và hàng 0DTE, có thật sự cộng ước lượng
         "adjusted": greek == "gex" and want != front and (bool(live) or ticker in gex.ROUND_TICKERS),
         "gex_time": (et(fr[0]) if fr else at).isoformat(timespec="seconds"),
         "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
@@ -460,14 +474,14 @@ def _session(ticker, text):
     return day
 
 
-def exposure_at(ticker, greek="gex", exp="all", session=None):
+def exposure_at(ticker, greek="gex", exp="all", session=None, est=False):
     """Như exposure(), cộng trường "session". Phiên cũ thì lấy số trtrade1 lúc 15:59 của phiên đó."""
     latest = trtrade.session_day(ticker)
     if session and session > latest:
         raise ValueError(f"session {session} chưa diễn ra; phiên mới nhất là {latest}")
     if not session or session == latest:
-        return dict(exposure(ticker, greek, exp), session=latest.isoformat())
-    return _past(ticker, greek, exp, session)
+        return dict(exposure(ticker, greek, exp, est), session=latest.isoformat())
+    return dict(_past(ticker, greek, exp, session), est=est, estimated=False, estimated_0dte=False)
 
 
 def _past(ticker, greek, exp, day):
@@ -552,7 +566,8 @@ def route(path, ticker, q):
         g, e = one("greek", "gex", GREEKS), q.get("exp", ["all"])[0]
         day = _session(ticker, q.get("session", [""])[0].strip())
         past = day is not None and day < dt.datetime.now(ET).date()  # phiên đã đóng thì số không đổi nữa
-        return ("expo", ticker, g, e, day), 3600 if past else 30, lambda: exposure_at(ticker, g, e, day)
+        est = one("est", "0", ("0", "1")) == "1"
+        return ("expo", ticker, g, e, day, est), 3600 if past else 30, lambda: exposure_at(ticker, g, e, day, est)
     if path == "/api/gex/surface":
         k = one("kind", "gex", GREEKS + RAW)
         return ("surf", ticker, k), 60, lambda: surface(ticker, k)

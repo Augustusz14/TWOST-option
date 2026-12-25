@@ -2,7 +2,7 @@
 import { C, h, nf, pct, strike, scope, short, cash, clock, dayOf, dateKey, day, icon, pick, actions, closeMenus } from "./kit.js";
 import { COLORS, inkOn, reason, drawLevels, fadeBar } from "./indicators/shared.js";
 import { HEAT, withEst, drawIndicator, levelsOf, cellAt } from "./indicators/heat-tracker.js";
-import { EXPO, greekMarks, expoLevels, drawExposure } from "./indicators/exposure.js";
+import { EXPO, greekMarks, expoLevels, expoEst, drawExposure } from "./indicators/exposure.js";
 import { EOD, drawEod } from "./indicators/eod-levels.js";
 import { drawOi, drawRange } from "./indicator.js";
 import { openSettings, loadSettings, saveSettings, drawnOn } from "./settings.js";
@@ -71,7 +71,7 @@ export function charts(app) {
   const URL = {
     heat: () => (HEAT_MIN[st.iv] ? `/api/gex/heat?ticker=${app.ticker}&scope=all&mode=live&greek=${st.set.heat.greek}&minutes=${HEAT_MIN[st.iv]}` : null),
     // Kỳ hạn đã lưu mà mã này không có (đã đáo hạn, hoặc đổi mã) thì lấy tất cả kỳ. session: ngày phiên, trống là mới nhất.
-    expo: () => { const S = st.set.expo, x = S.exp, ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x); return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${S.session ? `&session=${S.session}` : ""}`; },
+    expo: () => { const S = st.set.expo, x = S.exp, ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x); return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${S.session ? `&session=${S.session}` : ""}${S.estVol ? "&est=1" : ""}`; },
     eod: () => `/api/gex/eod?ticker=${app.ticker}&greek=${st.set.eod.greek}`,
   };
   const loadBars = async () => { const t = app.ticker, i = st.iv; try { const d = await app.api(`/api/bars?ticker=${t}&interval=${i}`); if (t !== app.ticker || i !== st.iv) return; D.bars = d.rows; D.step = d.step; err = ""; const only = D.only = intraday() && d.rows.length > 0 && !d.rows.some((x) => extended(x[0])); eth.disabled = only; press(eth, wide()); eth.title = only ? d.source_note || "The source has regular-hours bars only" : "Extended hours"; sift(); } catch (e) { err = e.message; } ask(); };
@@ -291,7 +291,7 @@ export function charts(app) {
       if (fault.expo) return [tx(`error: ${fault.expo}`)];
       const x = d.exp && d.exp !== "all" ? `${d.exp} · ${d.expiries.find((q) => q.exp === d.exp)?.dte ?? "?"}DTE` : scope(d);
       return [...(S.session ? ["session", [S.session]] : []), tx(x), "peak", [strike(d.peak ?? d.levels.gamma_wall), K.pos], "flip", [n2(greekMarks(d).flip), K.cFlip, greekMarks(d).flip == null ? d.flip_note || null : null],
-        ...(S.levels ? ["CR", [strike(greekMarks(d).cr), K.pos], "PS", [strike(greekMarks(d).ps), K.neg], "wall", [strike(greekMarks(d).wall), K.cWall]] : [])];
+        ...(S.levels ? ["CR", [strike(greekMarks(d).cr), K.pos], "PS", [strike(greekMarks(d).ps), K.neg], "wall", [strike(greekMarks(d).wall), K.cWall]] : []), ...(expoEst(d, S.estVol) ? [tx(expoEst(d, S.estVol))] : [])];
     }
     const m = D.snap?.expected_range;
     if (id === "range") return m ? ["±", [nf(m.move)], [`${nf(m.lower)} / ${nf(m.upper)}`], "open", [nf(m.ref)]] : miss("snap");
@@ -355,7 +355,7 @@ export function charts(app) {
   const toggle = (id) => (st.list.includes(id) ? remove(id, false) : flip(id));
   const BASE = { heat: HEAT, expo: EXPO, eod: EOD };
   // Đổi cài đặt: greek hoặc kỳ hạn khác thì tải lại lớp đó.
-  const use = (id, S) => { const was = st.set[id]; st.set[id] = S; if (S.greek !== was.greek || S.exp !== was.exp || S.session !== was.session) get(id, URL[id]()); legend(); ask(); };
+  const use = (id, S) => { const was = st.set[id]; st.set[id] = S; if (S.greek !== was.greek || S.exp !== was.exp || S.session !== was.session || (id === "expo" && S.estVol !== was.estVol)) get(id, URL[id]()); legend(); ask(); };
   const reset = (id) => { use(id, { ...BASE[id] }); st.saved[id] = { ...st.set[id] }; saveSettings(id, st.set[id]); };
   // Gỡ rồi thêm lại thì indicator về cài đặt mặc định
   const remove = (id, back = true) => { st.list = st.list.filter((x) => x !== id); st.on[id] = false; if (st.set[id]) reset(id); else { legend(); ask(); } if (back) refocus("fold"); };
@@ -474,7 +474,7 @@ export function charts(app) {
       // Màn hẹp: khung nằm dưới chart nên không còn ngang hàng, chia lại cùng khoảng giá theo chiều cao khung
       const y = below ? (p) => ((range[1] - p) / (range[1] - range[0])) * hh : (p) => yOf(p) + shift, ax = w * 0.35, len = ax - 36, L = d.levels;
       const net = d.rows.map((r) => [r[0], r[1] + r[2]]), max = Math.max(1, ...net.map((r) => Math.abs(r[1]))), gap = Math.abs(y(net[1]?.[0] ?? 1) - y(net[0]?.[0] ?? 0)), tall = Math.min(18, gap * 0.6), skip = Math.max(1, Math.ceil(12 / gap));
-      read.replaceChildren("peak ", h("span", { class: "c", text: nf(d.peak ?? L.gamma_wall) }));
+      read.replaceChildren("peak ", h("span", { class: "c", text: nf(d.peak ?? L.gamma_wall) }), d.estimated ? " · est. volume" : "");
       const ys = y(d.spot), line = (x0, x1, yy, col, dash, lw = 1) => { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.moveTo(x0, yy); g.lineTo(x1, yy); g.stroke(); g.setLineDash([]); };
       g.fillStyle = "rgba(232,236,244,.07)"; g.fillRect(0, ys - Math.min(20, gap * 0.36), w, Math.min(40, gap * 0.72));
       g.strokeStyle = "rgba(232,236,244,.3)"; g.setLineDash([1, 3]); g.beginPath(); g.moveTo(ax, 0); g.lineTo(ax, hh); g.stroke(); g.setLineDash([]);

@@ -1,7 +1,7 @@
 // Trang Exposure: thanh theo strike, Key Levels, bảng IV Rank và hai mặt 3D.
 import { C, h, s, nf, pct, rankText, because, scope, strike, short, cash, day, dte, icon, pick, seg, svg, text, seg2 } from "./kit.js";
 import { surface } from "./surface3d.js";
-import { greekMarks } from "./indicators/exposure.js";
+import { greekMarks, expoEst } from "./indicators/exposure.js";
 
 const GREEKS = [["gex", "GEX"], ["dex", "DEX"], ["vex", "VEX"], ["chex", "CHEX"]];
 const UNIT = { gex: "USD per 1% move", dex: "USD delta", vex: "USD per vol point", chex: "delta per day, written with $ like the reference" };
@@ -83,7 +83,8 @@ export function levelTiles(d) {
   // greek_levels_0dte là null khi phiên đó không có 0DTE: để "—", không mượn mức GEX.
   const old = (L) => (L ? { call_resistance: L.call_resistance, put_support: L.put_support, flip: L.gamma_flip, wall: L.gamma_wall } : {});
   const a = d.greek_levels || old(d.levels), z = d.greek_levels_0dte || ("greek_levels_0dte" in d ? {} : old(d.levels_0dte)), g = GNAME[d.greek] || "Gamma", f = (v) => (v == null ? "—" : "$" + strike(v));
-  const tile = (name, v, k, date) => h("div", { class: "lvl", style: `--k:${k}` }, h("span", { text: name }), h("strong", { text: f(v) }), date ? h("small", { text: d.front }) : null);
+  // Mức có cộng khối lượng ước lượng thì cạnh giá luôn có chữ "est."
+  const tile = (name, v, k, date) => h("div", { class: "lvl", style: `--k:${k}` }, h("span", { text: name }), h("strong", {}, f(v), (date ? d.estimated_0dte : d.estimated) ? h("small", { style: "display:inline;margin-left:6px", text: "est." }) : null), date ? h("small", { text: d.front }) : null);
   const B = d.greek_balance || d.balance, [p, n] = [B[0], Math.abs(B[1])], usd = d.unit ? d.unit === "usd" : d.greek !== "chex";
   return [h("div", { class: "levels" }, tile("Call Resistance", a.call_resistance, C.call), tile("Put Support", a.put_support, C.put), tile(`${g} Flip`, a.flip, C.flip), tile(`${g} Wall`, a.wall, C.wall),
     tile("Call Res 0DTE", z.call_resistance, C.call, 1), tile("Put Sup 0DTE", z.put_support, C.put, 1), tile(`${g} Flip 0DTE`, z.flip, C.flip, 1), tile(`${g} Wall 0DTE`, z.wall, C.wall, 1)),
@@ -98,17 +99,20 @@ function rankTable(d) {
 }
 
 export function exposure(app) {
-  const st = { greek: "gex", exp: "all", map: "gex", kind: "gamma", v1: { yaw: -0.72, pitch: 0.5, zoom: 1 }, v2: { yaw: -0.72, pitch: 0.5, zoom: 1 } };
+  const st = { greek: "gex", exp: "all", est: false, map: "gex", kind: "gamma", v1: { yaw: -0.72, pitch: 0.5, zoom: 1 }, v2: { yaw: -0.72, pitch: 0.5, zoom: 1 } };
   const A = app.module, E = "/api/gex/", plain = (v) => (Math.abs(v) >= 1000 ? short(v, false, "") : nf(v, Math.abs(v) < 0.1 ? 4 : 3));
   const keys = A("Key Levels", { height: 330, follow: true, draw: (b, d) => b.replaceChildren(...levelTiles(d)), about: "Levels follow the greek picked above: walls and flip come from its net exposure by strike, and the 0DTE row uses the front expiry only. Calls count as positive and puts as negative for the dealer: an assumption, not reported positions." });
+  const EST_ABOUT = "Off by default. Adds 0DTE volume estimated from the price path to the GEX of QQQ 0DTE and All expiries while the market is open, because the source has no volume per contract. Still below 95% against the reference display.";
+  const estBtn = h("button", { type: "button", "aria-pressed": "false", title: EST_ABOUT, text: "Ước lượng khối lượng (chỉ QQQ)", onclick: () => { st.est = !st.est; estBtn.setAttribute("aria-pressed", String(st.est)); main.reload(); } }), estSay = h("span", { class: "sub", role: "status" }); // bật mà không cộng thì chữ cạnh nút nói vì sao
   let which; // nút chọn kỳ hạn: nguồn thiếu kỳ thì ghi "1/16 expiries" thay cho "All expiries"
-  const main = A("Exposure by strike", { height: 743, bare: true, url: (t) => `${E}exposure?ticker=${t}&greek=${st.greek}&exp=${st.exp}`, date: true,
-    draw: (b, d) => { bars(b, d); keys.show(d); which.redraw(); which.title = d.source_note || ""; }, reset: (error) => keys.show(null, error),
-    head: (m) => [seg("Greek", GREEKS, () => st.greek, (v) => { st.greek = v; m.load(); }), h("span", { class: "live", title: "Refreshes every minute; the time of the numbers is in the bar at the top. SPY and GLD, 3 to 45 days out: gamma at strikes divisible by 5 is adjusted to match the reference display, not a pure Black-Scholes gamma. While the market is open, QQQ from 1 day out and SPY from 8 days out use a closer adjustment, with settings learned on Dec 23, 2026 and checked on Dec 24, 2026, so it can be off on other days. QQQ 0DTE and All expiries also include 0DTE volume estimated from the price path, because the source has no volume per contract. Only GEX of expiries 8 or more days out matched the reference display above 95%, on one session; the Expiry button's tooltip has the score of the group you picked." }, h("i"), "LIVE"),
+  const main = A("Exposure by strike", { height: 743, bare: true, url: (t) => `${E}exposure?ticker=${t}&greek=${st.greek}&exp=${st.exp}${st.est ? "&est=1" : ""}`, date: true,
+    draw: (b, d) => { bars(b, d); keys.show(d); which.redraw(); which.title = d.source_note || ""; estSay.textContent = expoEst(d, st.est).replace("· ", ""); }, reset: (error) => keys.show(null, error),
+    head: (m) => [seg("Greek", GREEKS, () => st.greek, (v) => { st.greek = v; m.load(); }), h("span", { class: "live", title: "Refreshes every minute; the time of the numbers is in the bar at the top. SPY and GLD, 3 to 45 days out: gamma at strikes divisible by 5 is adjusted to match the reference display, not a pure Black-Scholes gamma. While the market is open, QQQ from 1 day out and SPY from 8 days out use a closer adjustment, with settings learned on Dec 23, 2026 and checked on Dec 24, 2026, so it can be off on other days. Only GEX of expiries 8 or more days out matched the reference display above 95%, on one session; the Expiry button's tooltip has the score of the group you picked." }, h("i"), "LIVE"),
       h("div", { class: "ctl" }, m.date, (which = pick("Expiry", () => [["all", scope(m.data, "All expiries")], ...(m.data?.expiries || []).map((e) => [e.exp, dte(e)])], () => st.exp, (v) => { st.exp = v; m.load(); })), m.symbol)],
     about: `Units: ${GREEKS.map(([k, n]) => `${n} ${UNIT[k]}`).join(", ")}.` });
   const again = h("button", { type: "button", class: "refresh", "aria-label": "Refresh", html: icon.refresh, onclick: () => main.reload() });
   main.append(again);
+  main.querySelector(".head").after(h("div", { style: "display:flex;align-items:center;gap:10px;margin-top:10px" }, h("div", { class: "seg", role: "group", "aria-label": "Estimate" }, estBtn), estSay));
   const rank = A("IV Rank", { height: 265, symbol: false, url: (t) => `/api/vol/history?ticker=${t}&lookback=60&window=20`, draw: (b, d) => b.replaceChildren(rankTable(d), ...(d.rank == null && d.note ? [h("p", { class: "hint", text: because(d.note, /IV Rank/).join(" ") })] : [])),
     note: (d) => h("span", { class: "sub right", text: `${d.rank == null ? rankText(d) : nf(d.rank, 1) + "%"} · IV ${pct(d.rows.at(-1)[7])}` }) });
   const map = A("Exposure Surface", { height: 645, date: true, url: (t) => `${E}surface?ticker=${t}&kind=${st.map}`,

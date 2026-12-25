@@ -65,7 +65,8 @@ const FORMS = {
     tabs: (S, x) => ({
       Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 320, 10]] },
         // Mẫu không có mục này; tắt thì vẽ như cũ: thanh và vạch flip.
-        { head: "Show", cols: 1, toggles: [["levels", "Levels: CR, PS, flip, wall"]] }],
+        { head: "Show", cols: 1, toggles: [["levels", "Levels: CR, PS, flip, wall"]] },
+        { head: "Estimate", cols: 1, toggles: [["estVol", "Ước lượng khối lượng (chỉ QQQ)"]], state: "Số ước lượng, chưa đạt 95%. Chỉ GEX của 0DTE và All, lúc phiên mở. Khớp Quantdecay ở 16 lượt ngày 23 và 24/12, thứ tự CR, PS, flip, wall: All 15, 15, 11, 15; 0DTE 6, 4, 10, 6. Tắt nút: 15, 15, 6, 15 và 4, 1, 4, 4. Flip của All chỉ hơn ở ngày 23/12, ngày 24/12 kém đi." }],
       Style: [{ head: "Colours", pairs: [[["pos", "Positive"], ["neg", "Negative"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
       Visibility: visibility(S, x.iv),
     }),

@@ -3,8 +3,8 @@
 import { LABEL_GAP, num, clip, pitch, rule, say, fadeBar } from "./shared.js";
 
 // Exposure trên chart: Metric, Session (trống là mới nhất), Expiry, Width (px) 140 như hộp của mẫu.
-// levels: kẻ và ghi nhãn CR, PS, flip, wall ngang cả chart. Phần thêm riêng của tool, mặc định tắt: mẫu chỉ vạch các mức trong dải bên phải.
-export const EXPO = { greek: "gex", session: "", exp: "all", width: 140, levels: false, pos: "#00d4ff", neg: "#ffb347", cFlip: "#a78bfa", cWall: "#7c6bc4", scale: true, status: true, from: "1m", to: "M" };
+// estVol: hỏi server số có cộng khối lượng ước lượng (est=1), mặc định tắt. levels: kẻ và ghi nhãn CR, PS, flip, wall ngang cả chart. Phần thêm riêng của tool, mặc định tắt: mẫu chỉ vạch các mức trong dải bên phải.
+export const EXPO = { greek: "gex", session: "", exp: "all", width: 140, levels: false, estVol: false, pos: "#00d4ff", neg: "#ffb347", cFlip: "#a78bfa", cWall: "#7c6bc4", scale: true, status: true, from: "1m", to: "M" };
 
 // Mức theo greek đang xem (server: greek_levels) và tên nhãn trục như mẫu:
 // GEX: CALL RESISTANCE, PUT SUPPORT, GAMMA FLIP, GAMMA WALL; VEX: không có nhãn wall; CHEX: CHARM FLIP, CHARM WALL.
@@ -14,6 +14,14 @@ export function greekMarks(d) {
   const L = d.levels, G = d.greek_levels || { call_resistance: L.call_resistance, put_support: L.put_support, flip: L.gamma_flip, wall: L.gamma_wall };
   const [flipName, wallName] = MARK[d.greek] || MARK.gex;
   return { cr: G.call_resistance ?? null, ps: G.put_support ?? null, flip: G.flip ?? null, wall: wallName ? G.wall ?? null : null, flipName, wallName };
+}
+
+// Chữ ở chú giải khi bật ước lượng khối lượng (mặc định tắt). Số đang hiện có phần ước lượng thì luôn ghi; bật mà không cộng thì nói vì sao.
+export function expoEst(d, on) {
+  if (d.estimated) return "· est. volume";
+  if (!on) return "";
+  if (!d.est) return "· est. volume: loading";
+  return "· est. volume: " + (d.ticker !== "QQQ" ? "QQQ only" : d.greek !== "gex" ? "GEX only" : d.exp !== "all" && d.exp !== d.front ? "0DTE and All only" : "market hours only");
 }
 
 // Bốn mức của greek và kỳ hạn đang chọn. Tên ngắn kèm greek để không lẫn với nhãn của Heat Tracker và EOD levels;
@@ -26,7 +34,7 @@ export function expoLevels(d, style = EXPO) {
     if (price == null) continue;
     if (at.has(price)) at.get(price).names.push(name); else at.set(price, { names: [name], price, color });
   }
-  const tail = ` · ${(d.greek || "gex").toUpperCase()}${dte == null ? "" : ` ${dte}DTE`}`;
+  const tail = ` · ${(d.greek || "gex").toUpperCase()}${dte == null ? "" : ` ${dte}DTE`}${d.estimated ? " est." : ""}`;
   return [...at.values()].map(({ names, price, color }) => ({ name: names.join(" + ") + tail, price, color, main: true, tag: true }));
 }
 

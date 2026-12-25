@@ -2,6 +2,8 @@
 import datetime as dt
 import json
 import math
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -347,8 +349,8 @@ class ExposureLevels(unittest.TestCase):
         for (_, g), text in ex.NOTES.items():
             self.assertEqual("chưa đạt 95%" in text, g != "far", text)
 
-    def test_estimated_volume_only_in_qqq_0dte_and_all_while_open(self):
-        """Ước lượng khối lượng 0DTE: call ở trên giá, put ở dưới giá, chỉ QQQ, chỉ khi phiên mở, chỉ GEX."""
+    def test_estimated_volume_is_off_unless_asked(self):
+        """Mặc định không cộng ước lượng khối lượng 0DTE. est=1 mới cộng: call ở trên giá, put ở dưới giá, chỉ QQQ, chỉ khi phiên mở, chỉ GEX."""
         from server import exposure as ex
         day, when = dt.date(2026, 12, 24), dt.datetime(2026, 12, 24, 11, 0, tzinfo=ET)
         k, n = np.arange(676.0, 687), np.ones(11)
@@ -360,23 +362,62 @@ class ExposureLevels(unittest.TestCase):
         ex._realtime, ex._live_all, ex.trtrade.spots = (lambda *a: (frame, None)), (lambda *a: None), (lambda *a: [(when.timestamp(), 681.0)])
         gex.volume_est, gex.frame_unit = (lambda ks, p: (np.full((1, len(ks)), 7.0), np.full((1, len(ks)), 3.0))), (lambda fr, ks, s: np.ones(len(ks)))
         try:
-            def got(tk, opened, exp="all", greek="gex"):
+            def got(tk, opened, exp="all", greek="gex", **q):
                 ex._open = lambda d, now=None: opened
-                d = ex.exposure(tk, greek, exp)
+                d = ex.exposure(tk, greek, exp, **q)
                 return d, np.array([r[1:] for r in d["rows"]])
-            for exp in ("all", day.isoformat()):
-                (on, a), (off, z) = got("QQQ", True, exp), got("QQQ", False, exp)
-                self.assertEqual((on["estimated"], off["estimated"]), (True, False))
+            for exp, off, on in (("all", ("15/16", "15/16", "6/16", "15/16"), ("15/16", "15/16", "11/16", "15/16")),
+                                 (day.isoformat(), ("4/16", "1/16", "4/16", "4/16"), ("6/16", "4/16", "10/16", "6/16"))):
+                (plain, z), (d, a) = got("QQQ", True, exp), got("QQQ", True, exp, est=True)
+                self.assertEqual([plain[x] for x in ("est", "estimated", "estimated_0dte")], [False] * 3)
+                self.assertEqual([d[x] for x in ("est", "estimated", "estimated_0dte")], [True] * 3)
                 np.testing.assert_allclose((a - z)[:, 0], np.where(k > 681, 7, 0))
                 np.testing.assert_allclose((a - z)[:, 1], np.where(k > 681, 0, -3))
-                self.assertIn("ước lượng", on["match_note"])
-                self.assertNotIn("ước lượng", off["match_note"])
-            for tk, greek in (("SPY", "gex"), ("QQQ", "dex")):
-                (on, a), (_, z) = got(tk, True, "all", greek), got(tk, False, "all", greek)
-                self.assertFalse(on["estimated"])
+                # Ghi chú là điểm của đúng cách đang hiện.
+                for text, score, est in ((plain["match_note"], off, False), (d["match_note"], on, True)):
+                    self.assertIn("Call Resistance {}, Put Support {}, Gamma Flip {}, Gamma Wall và peak {}".format(*score), text)
+                    self.assertEqual("ước lượng" in text, est)
+            self.assertIn("giảm từ 6 xuống 4 trên 9", ex.EST_NOTES["all"])
+            for tk, opened, greek in (("SPY", True, "gex"), ("QQQ", True, "dex"), ("QQQ", False, "gex")):
+                (_, z), (d, a) = got(tk, opened, "all", greek), got(tk, opened, "all", greek, est=True)
+                self.assertEqual((d["est"], d["estimated"], d["estimated_0dte"]), (True, False, False), (tk, opened, greek))
+                self.assertNotIn("ước lượng", d["match_note"])
                 np.testing.assert_allclose(a, z)
+            gex.volume_est = lambda ks, p: (np.zeros((1, len(ks))),) * 2  # không có gì để cộng thì không ghi là ước lượng
+            self.assertFalse(got("QQQ", True, est=True)[0]["estimated"])
         finally:
             gex._book, ex._realtime, ex._open, ex._live_all, ex.trtrade.spots, gex.volume_est, gex.frame_unit = keep
+
+    def test_route_keeps_the_estimate_apart(self):
+        from server import exposure as ex
+        keep, asked = ex.exposure_at, []
+        ex.exposure_at = lambda *a: asked.append(a)
+        try:
+            keys = []
+            for q in ({}, {"est": ["0"]}, {"est": ["1"]}):
+                key, _, fn = ex.route("/api/gex/exposure", "QQQ", q)
+                keys.append(key)
+                fn()
+            self.assertEqual([a[-1] for a in asked], [False, False, True])
+            self.assertEqual(keys[0], keys[1])
+            self.assertNotEqual(keys[0], keys[2])  # khoá cache riêng
+            with self.assertRaises(ValueError):
+                ex.route("/api/gex/exposure", "QQQ", {"est": ["2"]})
+        finally:
+            ex.exposure_at = keep
+
+    @unittest.skipUnless(shutil.which("node"), "cần node")
+    def test_chart_says_when_volume_is_estimated(self):
+        """Nút tắt sẵn; số có phần ước lượng thì luôn ghi, bật mà không cộng thì nói vì sao."""
+        js = """
+        const { EXPO, expoEst, expoLevels } = await import(process.argv[1]);
+        const d = { ticker: "QQQ", greek: "gex", exp: "all", front: "2026-12-24", est: true, estimated: true, expiries: [{ exp: "2026-12-24", dte: 0 }], greek_levels: { call_resistance: 680, put_support: 650, flip: null, wall: 680 }, levels: {} }, no = { ...d, estimated: false };
+        console.log(JSON.stringify([EXPO.estVol, expoEst({ ...no, est: false }, false), expoEst(d, true), expoEst(d, false), expoEst({ ...no, est: false }, true), expoEst({ ...no, ticker: "SPY" }, true), expoEst({ ...no, greek: "dex" }, true),
+          expoEst({ ...no, exp: "2026-12-28" }, true), expoEst({ ...no, exp: "2026-12-24" }, true), expoLevels(d, { levels: true })[0].name, expoLevels(no, { levels: true })[0].name]));"""
+        r = subprocess.run(["node", "--input-type=module", "-e", js, (Path(__file__).parents[1] / "panel/indicators/exposure.js").as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        v = "· est. volume"
+        self.assertEqual(json.loads(r.stdout), [False, "", v, v, v + ": loading", v + ": QQQ only", v + ": GEX only", v + ": 0DTE and All only", v + ": market hours only", "CR + WALL · GEX est.", "CR + WALL · GEX"])
 
     def test_live_gex_only_while_the_session_is_open(self):
         from server import exposure as ex
