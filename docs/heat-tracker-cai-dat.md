@@ -63,12 +63,23 @@ Chi tiết vẽ, đo trên ảnh:
 ## 3. Tab Style, kiểu Dots
 
 Dots của mẫu không có Intensity và Strength; tool thêm riêng hai thanh này (người dùng yêu cầu 23/12/2026), mặc định "all" và 100% nên chấm vẫn vẽ như mẫu.
-Intensity ẩn chấm theo cùng thang hạng với kiểu Line, Strength là độ đậm của cả lớp chấm. So từng ô với ô lớn nhất **của chính cột đó**:
+Từ 25/12/2026, Intensity của Dots là ngưỡng so với ô lớn nhất cùng cột: chấm có tỉ số dưới mức này bị ẩn, dưới 25% ghi "all". Chấm còn lại giữ nguyên bậc,
+cỡ và độ đậm. Cách cũ cắt theo hạng như kiểu Line không có tác dụng: chấm được chọn hầu như luôn có hạng cao, N = 5 ở 50,4% hay 68,4% vẫn đủ 175/175 chấm
+(lưới 1m 22/12). Cách mới trên cùng lưới, N = 5: 175, 131, 67, 40 chấm ở all, 50,4%, 68,4%, 90%. Strength là độ đậm của cả lớp chấm, kể cả quầng sáng.
+So từng ô với ô lớn nhất **của chính cột đó**:
 
 1. Tỉ số = trị tuyệt đối của ô / ô lớn nhất trong cột. Dưới 25% thì ẩn.
 2. Từ 25% đến 100% chia thành tám nấc bằng nhau. Ba nấc thấp nhất vẽ giống nhau, nên còn sáu cỡ chấm: mốc tỉ số 25%; 53,1%; 62,5%; 71,9%;
    81,3%; 90,6%. Đường kính 3,0; 3,5; 4,1; 4,7; 5,9; 7,0 px, độ đậm 0,22; 0,28; 0,345; 0,46; 0,655; 0,94.
-3. Cỡ chấm cố định theo px: cột rộng 7 hay 16 px, strike cách 3 hay 15 px đều như nhau. Cột hẹp hơn 7 px chưa đo.
+3. Khi strike sát nhau, cỡ chấm cố định theo px: cột rộng 7 hay 16 px, strike cách 3 hay 15 px đều như nhau. Cột hẹp hơn 7 px chưa đo.
+4. Khi strike cách xa (đo trên mẫu 25/12, QQQ 1m, đổi chiều cao khung xem), chấm to theo khoảng cách: bậc 6 là 0,16 lần khoảng cách (110 px → 17,
+   214 → 34, 455 → 73 px, đã cộng phần điểm ảnh nửa sáng ở mép), bậc 1 là một phần tư số đó (214 → 8, 455 → 18 px). Cỡ dùng là số lớn hơn giữa cỡ ở mục 2
+   và cỡ theo khoảng cách. Bốn bậc giữa khi strike cách xa là **suy ra** (nội suy theo mốc tỉ số), chưa đo.
+5. Chấm to có quầng sáng cùng màu: 8 px quanh chấm 17 px, 15 px quanh chấm 34 px. Tool vẽ bóng mờ 0,9 bán kính, độ đậm 0,4, hiện dần khi chấm lớn hơn cỡ ở mục 2.
+   So cột điểm ảnh ngoài lõi một vệt bậc 6 với mẫu: 110 px là 66, 56, 43, 33 (mẫu 66, 56, 47, 40), 214 px là 119, 108, 97, 89 (mẫu 108, 96, 92, 82), kênh xanh dương trên nền 17.
+6. Hàng của mức (Wall 1, 2, 3) **vẫn vẽ ở kiểu Dots** như mẫu: dày 10% khoảng cách (mẫu 11, 21, 46 px ở 110, 214, 455), cộng sáng lên trên chấm, kéo tới
+   mép phải. Khi trục giá phóng to (strike cách 445 px như ảnh người dùng 25/12), vệt chấm 71 px trùm lên hàng 45 px; trước khi sửa chấm chỉ 7 px nên trông như
+   kiểu Line. Muốn không có dải ngang thì tắt Wall ở tab Inputs.
 
 | Nút | Phép tính bên dưới | Khớp, khung 5m |
 |---|---|---|

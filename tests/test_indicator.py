@@ -10,13 +10,17 @@ ROOT = Path(__file__).resolve().parent.parent
 GRID = ROOT / "data" / "ours" / "live" / "QD-QQQ-2026-12-22-1m-grid120.json"
 
 JS = """
-const { litOf, dotsOf, dotTier, drawLevels, drawIndicator, withEst, levelsOf, tradedGrid, HEAT } = await import(process.argv[1]);
+const { litOf, dotsOf, dotTier, dotSize, drawLevels, drawIndicator, withEst, levelsOf, tradedGrid, HEAT } = await import(process.argv[1]);
 const { grid, strikes } = JSON.parse(require("fs").readFileSync(0, "utf8")), out = {};
 const row = (cut, minutes, k) => litOf(grid, cut, minutes).map((c) => c[strikes.indexOf(k)]);
 out.r715 = row(0.684, 1, 715); out.r715at5 = row(0.684, 5, 715); out.r695 = row(0.9, 1, 695);
 out.tiers = [0.2, 0.25, 0.52, 0.54, 0.62, 0.63, 0.71, 0.73, 0.82, 0.9, 0.91, 1].map((s) => (s < 0.25 ? 0 : dotTier(s)));
 out.dots = dotsOf(grid, 5, true).map((c) => c.map((p) => strikes[p.i]));
 out.cuts = [0, 0.9, 0.97].map((q) => dotsOf(grid, "all", true, q).map((c) => c.map((p) => strikes[p.i])));
+// Intensity mới: ngưỡng so với ô lớn nhất cùng cột, N = 5 như ảnh của người dùng; giữ cả bậc và tỉ số để kiểm chấm còn lại không đổi
+out.cut5 = [0, 0.2, 0.504, 0.9].map((q) => dotsOf(grid, 5, true, q).map((c) => c.map((p) => [strikes[p.i], p.tier, p.share])));
+// cỡ chấm (đường kính) theo bậc và khoảng cách strike, cột 7 px
+out.sizes = [15, 110, 214, 455].map((gap) => [1, 2, 3, 4, 5, 6].map((t) => Math.round(dotSize(t, 7, gap) * 100) / 100));
 out.dotBase = [HEAT.dotCut, HEAT.dotStrength, JSON.stringify(dotsOf(grid, 5, true)) === JSON.stringify(dotsOf(grid, 5, true, 0))];
 // nhãn: chỉ ghi lại chữ và vị trí
 const said = {}, ctx = new Proxy({}, { get: (_, k) => (k === "fillText" ? (t, x, y) => (said[t] = y) : () => {}), set: () => true });
@@ -29,14 +33,14 @@ out.said = { ...said };
 for (const k in said) delete said[k];
 drawLevels(ctx, pinned, { left: 0, right: 567, top: 0, bottom: 390, barWidth: 7 }); out.pinned = { ...said };
 // vẽ thật kiểu Dots: đếm chấm và độ đậm lớn nhất
-const paint = (more) => {
-  let n = 0, alpha = 0, now = 1;
-  const g = new Proxy({}, { get: (_, k) => (k === "arc" ? () => { n++; alpha = Math.max(alpha, now); } : k === "measureText" ? () => ({ width: 10 }) : /^create/.test(k) ? () => ({ addColorStop() {} }) : () => {}), set: (_, k, v) => { if (k === "globalAlpha") now = v; return true; } });
+const paint = (more, gap = 10) => {
+  let n = 0, alpha = 0, now = 1, big = 0;
+  const g = new Proxy({}, { get: (_, k) => (k === "arc" ? (x, y, r) => { n++; alpha = Math.max(alpha, now); big = Math.max(big, r); } : k === "measureText" ? () => ({ width: 10 }) : /^create/.test(k) ? () => ({ addColorStop() {} }) : () => {}), set: (_, k, v) => { if (k === "globalAlpha") now = v; return true; } });
   const times = grid.map((_, j) => j * 60), data = { times, strikes, grid, minutes: 1, flips: [], walls: [], gwaps: [], levels: { call_walls: [], put_walls: [] } };
-  drawIndicator(g, data, { left: 0, right: 900, top: 0, bottom: 5000, barWidth: 7, xOf: (x) => x / 6, yOf: (k) => (900 - k) * 10 }, { style: { ...HEAT, type: "dots", n: "all", ...more } });
-  return [n, Math.round(alpha * 1000) / 1000];
+  drawIndicator(g, data, { left: 0, right: 900, top: 0, bottom: 1e6, barWidth: 7, xOf: (x) => x / 6, yOf: (k) => (900 - k) * gap }, { style: { ...HEAT, type: "dots", n: "all", ...more } });
+  return [n, Math.round(alpha * 1000) / 1000, Math.round(big * 100) / 100];
 };
-out.paint = [paint({}), paint({ dotCut: 0.9 }), paint({ dotStrength: 0.5 }), paint({ intensity: 0.97, strength: 0.1 })];
+out.paint = [paint({}), paint({ dotCut: 0.9 }), paint({ dotStrength: 0.5 }), paint({ intensity: 0.97, strength: 0.1 }), paint({}, 455)];
 const plain = { flips: [[1, 666]], walls: [[1, [680], [669]]], levels: { call_walls: [680], put_walls: [669], flip: 666, net_gex: 5 }, est: { flips: [[1, 667.25]], walls: [[1, [670], [660]]] } };
 const names = (d) => levelsOf(d).map((l) => `${l.name} ${l.price}`);
 const { change } = await import(process.argv[1].replace("indicator.js", "settings.js"));
@@ -118,13 +122,40 @@ class TestIndicator(unittest.TestCase):
         n = [sum(map(len, v)) for v in (a, b, c)]
         self.assertTrue(n[0] > n[1] > n[2] > 0, n)
 
+    def test_dots_intensity_share(self):
+        """Intensity của Dots là ngưỡng so với ô lớn nhất cùng phút: dưới 25% như mẫu; 50,4% (ảnh người dùng, N = 5) bớt ít nhất 20% số chấm;
+        chấm còn lại giữ nguyên strike, bậc và tỉ số. Cách cũ cắt theo hạng không bớt chấm nào ở 0,504 (research.md mục 4)."""
+        base, low, half, high = self.out["cut5"]
+        self.assertEqual(low, base)
+        keep = lambda cut: [[p for p in c if p[2] >= cut] for c in base]
+        self.assertEqual(half, keep(0.504))
+        self.assertEqual(high, keep(0.9))
+        n = [sum(map(len, v)) for v in (base, half, high)]
+        self.assertLessEqual(n[1], 0.8 * n[0], n)
+        self.assertTrue(n[1] > n[2] >= len(base), n)
+
+    def test_dot_size_follows_strike_gap(self):
+        """Cỡ chấm đo trên mẫu 25/12: strike sát nhau thì như cũ (bậc 6 là 7 px, bậc 1 là 3,05 px); cách xa thì bậc 6 là 0,16 khoảng cách
+        (mẫu 110 → 16-17, 214 → 33-34, 455 → 72-73), bậc 1 một phần tư số đó (mẫu 214 → 8, 455 → 18); các bậc tăng dần.
+        Số mẫu dưới đây đã cộng phần điểm ảnh nửa sáng ở hai mép lõi (110: 16 + 0,6 + 0,4; 214: 33 + 0,8 + 0,4; 455: 72 + khoảng 1)."""
+        near, g110, g214, g455 = self.out["sizes"]
+        self.assertEqual(near, [3.05, 3.54, 4.1, 4.69, 5.88, 7])
+        for got, want in ((g110[5], 17.0), (g214[5], 34.2), (g455[5], 73)):
+            self.assertLessEqual(abs(got - want) / want, 0.06, (got, want))
+        self.assertLessEqual(abs(g214[0] - 8), 2)
+        self.assertLessEqual(abs(g455[0] - 18), 2)
+        for row in (near, g110, g214, g455):
+            self.assertEqual(row, sorted(row))
+
     def test_dots_sliders_paint(self):
-        """Vẽ thật: Intensity bớt chấm, Strength làm mờ; hai thanh của kiểu Line không ảnh hưởng tới Dots."""
-        base, cut, faint, line = self.out["paint"]
-        self.assertEqual(base[1], 0.94)
+        """Vẽ thật: Intensity bớt chấm, Strength làm mờ; hai thanh của kiểu Line không ảnh hưởng tới Dots; strike cách xa thì chấm to ra, số chấm không đổi."""
+        base, cut, faint, line, wide = self.out["paint"]
+        self.assertEqual(base[1:], [0.94, 3.5])
         self.assertTrue(0 < cut[0] < base[0], self.out["paint"])
-        self.assertEqual(faint, [base[0], 0.47])
+        self.assertEqual(faint, [base[0], 0.47, 3.5])
         self.assertEqual(line, base)
+        self.assertEqual(wide[:2], base[:2])
+        self.assertAlmostEqual(wide[2], 0.16 * 455 / 2, places=1)
 
     def test_level_labels(self):
         """Nhãn trong khung nằm trên đường 4 px dù nhóm ngoài khung ở ngay đó; hai nhãn trong khung thì cách nhau ít nhất 11 px."""

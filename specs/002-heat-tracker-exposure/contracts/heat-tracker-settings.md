@@ -26,6 +26,8 @@
 | Positive, Negative | luôn | ô màu, nút hoàn tác "Follow the chart" | #00d4ff, #ffb347 |
 | Intensity | Line | thanh trượt | 68,4% |
 | Strength | Line | thanh trượt | 100% |
+| Intensity (riêng của tool) | Dots | thanh trượt 0 đến 97%, dưới 25% ghi all; ẩn chấm nhỏ hơn mức này so với ô lớn nhất cùng phút (sửa 25/12, specs/006) | all |
+| Strength (riêng của tool) | Dots | thanh trượt, độ đậm chấm và quầng sáng | 100% |
 | Opacity | Surface | thanh trượt, giá trị bên trong 0 đến 0,94, bước 0,02 | 100% khi giá trị trong là 0 |
 | Hold a row against a near-equal strike | Dots | bật tắt | bật |
 | Labels | Dots | bật tắt | bật |

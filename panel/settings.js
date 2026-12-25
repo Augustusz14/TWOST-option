@@ -51,7 +51,8 @@ const FORMS = {
         // Thang đo trên mẫu: Intensity 0–0,97 bước 0,002 (0 ghi "all"); Strength 0,1–1 bước 0,05; Opacity 0–0,94 bước 0,02 (0 ghi 100%).
         ...(S.type === "line" ? [["range", "intensity", "Intensity", 0, 0.97, 0.002, (v) => (v <= 0 ? "all" : pc(v))], ["range", "strength", "Strength", 0.1, 1, 0.05]] : []),
         // Dots của mẫu không có hai thanh này; tool thêm riêng, mặc định "all" và 100% thì chấm vẽ đúng như mẫu.
-        ...(S.type === "dots" ? [["range", "dotCut", "Intensity", 0, 0.97, 0.002, (v) => (v <= 0 ? "all" : pc(v))], ["range", "dotStrength", "Strength", 0.1, 1, 0.05]] : []),
+        // Intensity của Dots: ẩn chấm nhỏ hơn mức này so với chấm lớn nhất cùng phút; dưới 25% trùng mốc của mẫu nên ghi "all".
+        ...(S.type === "dots" ? [["range", "dotCut", "Intensity", 0, 0.97, 0.002, (v) => (v <= 0.25 ? "all" : pc(v))], ["range", "dotStrength", "Strength", 0.1, 1, 0.05]] : []),
         ...(S.type === "surface" ? [["range", "opacity", "Opacity", 0, 0.94, 0.02, (v) => pc(1 - v)]] : [])] },
       ...(S.type === "dots" ? [{ head: "Show", all: true, cols: 3, toggles: [["hold", "Hold a row against a near-equal strike"], ["labels", "Labels"]] }] : []),
       { head: "Colours", pairs: [[["cCall", "Call walls"], ["cPut", "Put walls"]], [["cFlip", "Flip path"], ["cGwap", "GWAP path"]]] }, output],
