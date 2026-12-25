@@ -439,7 +439,7 @@ def exposure_at(ticker, greek="gex", exp="all", session=None):
 
 def _past(ticker, greek, exp, day):
     """Exposure một phiên cũ, theo số trtrade1 lưu lúc 15:59 của phiên đó."""
-    when = dt.datetime.combine(day, trtrade.LAST, ET)
+    when = dt.datetime.combine(day, trtrade.last(day), ET)
     iv = trtrade.surface(ticker, day)["points"]
     cands = [e for e in iv if e >= day][:gex.SCOPES["all"]]
     if exp != "all":
@@ -483,7 +483,7 @@ def _past(ticker, greek, exp, day):
     return {
         "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(spot, 2), "session": day.isoformat(),
         "option_time": when.isoformat(timespec="seconds"), "source": "trtrade1",
-        "source_note": "Phiên cũ: số trtrade1 lúc 15:59; riêng 0DTE chỉ có các strike quanh giá khoảng 5%.",
+        "source_note": f"Phiên cũ: số trtrade1 lúc {when:%H:%M}; riêng 0DTE chỉ có các strike quanh giá khoảng 5%.",
         "adjusted": greek == "gex" and ticker in gex.ROUND_TICKERS,
         "gex_time": et(max(f[0] for _, f in got)).isoformat(timespec="seconds"),
         "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)

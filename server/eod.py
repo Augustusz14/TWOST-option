@@ -144,7 +144,7 @@ def closing(ticker, day):
     end = dt.time(12, 45) if day.isoformat() in EARLY else dt.time(15, 45)
     if et(at).time() < end:
         raise SourceError(f"trtrade1 thiếu khung cuối phiên {day} của {ticker}: khung sau cùng là {et(at):%H:%M}")
-    when = dt.datetime.combine(day, trtrade.LAST, ET)
+    when = dt.datetime.combine(day, trtrade.last(day), ET)
     exps = [e for e in trtrade.surface(ticker, day)["points"] if 0 < (e - day).days <= FAR]
 
     def get(e):

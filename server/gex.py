@@ -169,7 +169,7 @@ def _book(ticker, scope, dead=True):
     first = day if dead or not trtrade.over(day) else day + dt.timedelta(1)
     exps = [e for e in iv if e >= first][:SCOPES[scope]]
     ask = trtrade.ask_time(day)
-    ask5 = ask if ask.time() >= trtrade.LAST else ask - dt.timedelta(minutes=ask.minute % 5)  # OI đứng yên cả ngày
+    ask5 = ask if ask.time() >= trtrade.last(day) else ask - dt.timedelta(minutes=ask.minute % 5)  # OI đứng yên cả ngày
     got = _all_tables(ticker, exps, day, ask5)
     if not dead and got and all(f is None for f in got) and first > day:  # GLD sáng hôm sau: kỳ duy nhất nguồn có đã đáo hạn, giữ số phiên vừa rồi
         return _book(ticker, scope)

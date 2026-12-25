@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
-from .base import ET, SourceError, et
+from .base import EARLY, ET, SourceError, et
 
 ENV = Path(__file__).resolve().parent.parent / ".env"
 BASE = "https://trtrade1.xyz/api/opt/v1/"
@@ -28,6 +28,7 @@ _daily_lock = threading.Lock()
 _slots = threading.Semaphore(4)  # tối đa 4 lượt gọi cùng lúc
 PAST_GAP = 1.25  # giây giữa hai lượt hỏi số có ngày. API cho 120 lượt mỗi phút, chừa chỗ cho công cụ khác dùng chung key
 _turn, _next = threading.Lock(), [0.0]
+_newest = {}  # mã -> (phiên đang mở, bản cả phiên tải được gần nhất)
 
 
 def _key():
@@ -134,10 +135,15 @@ def over(day):
     return dt.datetime.now(ET).date() > day
 
 
+def last(day):
+    """Phút cuối phiên: 15:59, ngày đóng cửa sớm 12:59. Hỏi greek sau giờ đóng thì nguồn trả 404 (24/12/2026: 13:05 còn kỳ xa, 15:55 hết)."""
+    return dt.time(12, 59) if day.isoformat() in EARLY else LAST
+
+
 def ask_time(day):
-    """Giờ hỏi số của phiên: lúc này nếu đang trong phiên, 15:59 nếu đã đóng cửa."""
+    """Giờ hỏi số của phiên: lúc này nếu đang trong phiên, phút cuối phiên nếu đã đóng cửa."""
     now = dt.datetime.now(ET)
-    end = dt.datetime.combine(day, LAST, ET)
+    end = dt.datetime.combine(day, last(day), ET)
     return min(now, end)
 
 
@@ -155,10 +161,17 @@ def _replay(ticker, day):
     if f.exists():
         b = json.loads(gzip.decompress(f.read_bytes()))
     else:
-        b = _get("replay", 300 if done else 25, ticker=ticker, date=day.isoformat(), step=1)
+        try:
+            b = _get("replay", 300 if done else 25, ticker=ticker, date=day.isoformat(), step=1)
+        except SourceError as e:
+            # Lỗi tạm thời (429, mất mạng) giữa phiên: giữ bản vừa có. Nếu không, session_day sẽ lùi về phiên trước.
+            if e.gone or done or _newest.get(ticker, (None,))[0] != day:
+                raise
+            return _newest[ticker][1]
         if not b.get("frames"):
             raise SourceError(f"trtrade1 chưa có khung nào của {ticker} phiên {day}")
         if not done:
+            _newest[ticker] = day, b
             return b
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(gzip.compress(json.dumps(b).encode()))
@@ -262,7 +275,7 @@ def surface(ticker, day=None, minute=None):
     day bỏ trống: bản mới nhất. Phiên cũ hoặc đã đóng cửa: bản cuối phiên."""
     q = dict(ticker=ticker)
     if day:
-        q.update(date=day.isoformat(), minute=minute or "15:59")
+        q.update(date=day.isoformat(), minute=minute or f"{last(day):%H:%M}")
     b = _get("surface", 3600 if day else 120, **q)
     v = b.get("surface") or {}
     pts, atm = {}, {}
@@ -281,11 +294,11 @@ def surface(ticker, day=None, minute=None):
 
 def session_surface(ticker, day):
     """Mặt IV đủ kỳ hạn của phiên: bản mới nhất khi đang trong phiên, bản cuối phiên khi đã đóng cửa."""
-    if over(day) or dt.datetime.now(ET).time() >= dt.time(16):
+    if over(day) or dt.datetime.now(ET).time() >= dt.time(last(day).hour + 1):
         got = surface(ticker, day)
         if day not in got["points"]:  # GLD: bản 15:59 đã bỏ kỳ đáo hạn cùng ngày, bản 15:55 còn
             try:
-                early = surface(ticker, day, "15:55")
+                early = surface(ticker, day, f"{last(day):%H}:55")
             except SourceError:
                 return got
             if day in early["points"]:
