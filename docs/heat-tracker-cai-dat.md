@@ -180,6 +180,10 @@ Cả ba mức cùng trên 80% chỉ có ở 3 trên 13 phiên: 10, 14 và 18/12.
 - Ngày 24/12 ô của mẫu ở strike 650 vọt lên khoảng 5 phút một lần, lúc đó gần bằng tổng mọi kỳ của trtrade1. Có vẻ mẫu chỉ hiện các kỳ xa ở những phút đó.
 - Bản gộp của trtrade1 còn lẫn các kỳ sau 16/04 mà mẫu không cộng: ngày 24/12 phần put kỳ xa của trtrade1 là -1.407 triệu, của mẫu -879 triệu. Đây có thể là một
   lý do hệ số phải nhỏ hơn 1.
+- **Khối lượng đoán được tới đâu (25/12):** ở strike ngoài tiền trong 12 điểm quanh giá, 11 phiên, ước lượng đang dùng sai trung bình 58%. Biết trước một hệ số đúng
+  cho cả phiên thì còn 54%, biết trước một hệ số đúng cho từng strike thì vẫn sai 34%. Muốn cả ba mức qua 95% thì chỉ được sai khoảng 5%.
+- Hai tín hiệu mới từ trtrade1 đã thử ngày 25/12 và bỏ: OI từng hợp đồng đổi qua đêm (tương quan với phần còn sai 0,01) và IV từng strike lệch hay rung so với
+  strike bên cạnh (-0,06 và -0,08, đổi dấu theo phiên).
 - Hiệu chỉnh strike bội số 5 đã bỏ khỏi Heat Tracker ngày 22/12: bật thì chỉ còn 65,8 / 54,7 / 39,6%. Bảng Exposure vẫn dùng vì ở đó nó làm lệch ít hơn.
 
 ## 7. Chín indicator còn lại: đã đọc nút, chưa đối chiếu từng phút

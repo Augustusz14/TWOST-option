@@ -94,3 +94,10 @@ theo từng phút, đúng bằng tổng của từng nhóm kỳ hạn; phần th
 - Biết đúng ô trong 12 điểm quanh giá mà kỳ xa vẫn theo OI: 81,4 / 82,7 / 91,8. Vậy cần cả việc hợp đồng xa có khớp trong phút hay không.
 - `hau7.py`: 4 ảnh `hau` ngày 22/12. Phần (đo − chuẩn) tương quan với phần thiếu 0,27 / 0,12 / −0,08 / −0,27, cột 3 từ −0,11 đến −0,23: không phải khối lượng. Cột "chuẩn" gần như trùng GEX từ OI.
 - 23/12, 10:34 NY, đọc trực tiếp: mẫu CR 680, PS 660, flip 668,46; tool tắt 670 / 660 / 667,47; bật 680 / 665 / 669,04.
+
+## Vòng 14 (25/12/2026): OI đổi qua đêm, IV từng strike, và trần của ước lượng. Không đưa gì vào tool
+
+Sai số = tổng |đoán - thật| / tổng |thật|, trọng số là GEX một hợp đồng; strike ngoài tiền trong 12 điểm quanh giá, trung vị từng khối 30 phút.
+- `data/ours/heat-oi/doi_oi.py`: OI hôm nay trừ hôm trước của cùng hợp đồng, 10 phiên, học trên phiên khác. Đang có 59%; thêm OI đổi qua đêm 66%; mọi cách học lại đều 66-67%.
+- `data/ours/heat-oi/rung_iv.py`: IV 0DTE lệch hay rung so với hai strike bên, 11 phiên: tương quan với phần còn sai 0,02 / -0,06 / -0,08, đổi dấu theo phiên.
+- Trần: đang có 58%, một hệ số đúng cho cả phiên 54%, một hệ số đúng cho từng strike 34%. Vậy không phép nhân cố định nào theo strike tới được mức 5% cần có.
