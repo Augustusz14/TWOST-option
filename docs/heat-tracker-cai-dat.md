@@ -10,15 +10,15 @@ Số cuối cùng trên màn hình của mình còn phụ thuộc ô số tính 
 
 | Nút | Tác động | Phép tính bên dưới | Khớp |
 |---|---|---|---|
-| Greek: GEX, DEX, VEX, CHEX | Đổi lưới màu | Mỗi ô là tổng theo strike của mọi kỳ hạn. GEX = gamma × số hợp đồng × 100 × giá² × 1%, put mang dấu âm. DEX theo delta, VEX theo vanna, CHEX theo charm. Các mức vẫn tính từ GEX | GEX: xem mục 6. Đúng màu (dương hay âm) trên 23/12, 24 strike × 390 phút: GEX 77,5% (bật ước lượng 95,5%), DEX 81,4%, VEX 100%, CHEX 99,7%. Độ sáng chưa đạt: 59 đến 79% |
+| Greek: GEX, DEX, VEX, CHEX | Đổi lưới màu | Mỗi ô là tổng theo strike của mọi kỳ hạn. GEX = gamma × số hợp đồng × 100 × giá² × 1%, put mang dấu âm. DEX theo delta, VEX theo vanna, CHEX theo charm. CR, PS, wall 2, 3 và flip cũng tính từ chính greek đang chọn, cùng quy tắc cộng dồn; nhãn flip đổi tên DELTA FLIP, VANNA FLIP, CHARM FLIP. CHEX không đảo dấu, nên CR có thể nằm dưới giá. Phần kỳ xa, ước lượng khối lượng và GWAP est. chỉ có cho GEX. Hình chỉ đổi sau Ok, như mẫu | GEX: xem mục 6. Đúng màu (dương hay âm) trên 23/12, 24 strike × 390 phút: GEX 77,5% (bật ước lượng 95,5%), DEX 81,4%, VEX 100%, CHEX 99,7%. Độ sáng chưa đạt: 59 đến 79%. Mức của DEX, VEX, CHEX **chưa chấm được**: mẫu mới có hai số, CHEX 21/12 12:00 CR 670 và PS 680, tool ra đúng cả hai |
 | Wall 1 · CR/PS | Hiện hoặc ẩn hai mức chính | Cộng dồn GEX từng strike từ 09:30 tới cột đang xem, theo cột của khung đang mở. CR là strike dương nhất, PS là strike âm nhất | Quy tắc 5m: 234/234 cột. 1m: xem mục 5 |
 | Wall 2, Wall 3 | Hiện hoặc ẩn mức hạng 2, 3 | Các hạng kế tiếp của cùng bảng cộng dồn, bỏ strike nằm sát (±1) một mức đã chọn | Quy tắc 1m, so với nhãn đọc từ Replay, 153 đến 164 lượt mỗi loại: call 2 là 95,6%, call 3 là 97,4%, put 2 là 98,2%, put 3 là 98,7%. 5m chưa chấm |
 | Flip | Hiện hoặc ẩn đường tím và nhãn GAMMA FLIP | Chỗ GEX cộng dồn đổi dấu, gần giá đóng của cột nhất, xét cả hai chiều. Số hiện ra = (3 × cột này + 2 × cột trước + 1 × cột trước nữa) / 6. Để trống khi chỗ đổi dấu cách giá quá 0,684%. Khung 1m còn một quy tắc giữ, xem mục 5 | Quy tắc 5m: 198/200 cột có số. 1m: xem mục 5 |
 | GWAP | Đường trắng, mặc định tắt | Giá trung bình theo gamma × khối lượng từng hợp đồng | GWAP thật không vẽ được: trtrade1 không có khối lượng từng hợp đồng. Khi bật, tool vẽ "GWAP est." ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm |
-| Ước lượng khối lượng | Nút ở Settings, mục Estimate, mặc định tắt. Bật thì tên mức có thêm "est." | CR, PS, wall 2, 3, flip tính thêm khối lượng 0DTE suy từ đường giá (`volume_est`) | **Chưa đạt 95%.** Chỉ QQQ. Khung 1m, 13 phiên 08 tới 24/12: CR 77, PS 84, flip 78% (tắt: 66, 77, 50%). Put wall chỉ dùng ước lượng khi trtrade1 không có phần kỳ xa (mục 6). Lưới GEX đổi theo nút, lưới DEX, VEX, CHEX và thẻ Gamma regime thì không. Nhân thêm phần ước lượng 1,5 đến 3 lần đều kém hơn (24/12) |
+| Ước lượng khối lượng | Nút ở Settings, mục Estimate, bật sẵn từ 26/12/2026 (người dùng chọn). Khi bật, tên mức có thêm "est." | CR, PS, wall 2, 3, flip tính thêm khối lượng 0DTE suy từ đường giá (`volume_est`) | **Chưa đạt 90%.** Chỉ QQQ. Khung 1m, 13 phiên 08 tới 24/12: CR 76, PS 77, flip 77% (tắt: 68, 71, 49%), đo bằng `python tools/nghiem_thu.py heat`. Put wall chỉ dùng ước lượng khi trtrade1 không có phần kỳ xa (mục 6). Lưới GEX đổi theo nút, lưới DEX, VEX, CHEX và thẻ Gamma regime thì không. Nhân thêm phần ước lượng 1,5 đến 3 lần đều kém hơn (24/12) |
 | All, None | Bật hoặc tắt cả năm nút trên | Không có phép tính | Đạt |
 
-Hộp này **không có** nút chọn kỳ hạn. Mọi thay đổi hiện ngay trên chart khi hộp còn mở; Cancel hoặc Esc trả về cũ.
+Hộp này **không có** nút chọn kỳ hạn. Mọi thay đổi trừ Greek hiện ngay trên chart khi hộp còn mở; Greek đổi sau Ok. Cancel hoặc Esc trả về cũ, nút × giữ thay đổi như Ok (đọc trên mẫu 26/12/2026).
 
 ## 2. Tab Style, kiểu Line
 
@@ -166,16 +166,16 @@ Số từ trtrade1, QQQ khung 1m, bật ước lượng, đúng quy tắc đang 
 
 | Phiên | CR | PS | Flip | | Phiên | CR | PS | Flip |
 |---|---|---|---|---|---|---|---|---|
-| 08/12 | 85 | 68 | 73 | | 17/12 | 28 | 39 | 80 |
-| 09/12 | 100 | 13 | 79 | | 18/12 | 97 | 86 | 88 |
-| 10/12 | 100 | 100 | 92 | | 21/12 | 73 | 100 | 93 |
-| 11/12 | 81 | 100 | 59 | | 22/12 | 91 | 81 | 61 |
+| 08/12 | 82 | 67 | 71 | | 17/12 | 28 | 39 | 82 |
+| 09/12 | 100 | 12 | 79 | | 18/12 | 97 | 29 | 86 |
+| 10/12 | 100 | 100 | 95 | | 21/12 | 72 | 100 | 93 |
+| 11/12 | 81 | 100 | 58 | | 22/12 | 92 | 61 | 61 |
 | 14/12 | 100 | 99 | 91 | | 23/12 | 81 | 100 | 73 |
-| 15/12 | 47 | 100 | 80 | | 24/12 | 59 | 100 | 77 |
-| 16/12 | 46 | 100 | 57 | | **Trung bình** | **76** | **84** | **77** |
+| 15/12 | 47 | 100 | 81 | | 24/12 | 51 | 100 | 63 |
+| 16/12 | 41 | 100 | 57 | | **Mọi phút** | **76** | **77** | **77** |
 
-Cả ba mức cùng trên 80% chỉ có ở 3 trên 13 phiên: 10, 14 và 18/12. Các con số 77, 84, 78% ghi ở chỗ khác tính 24/12 tới 12:05; bảng này tính tới 12:36. Số 24/12 ở bảng chấm lúc đang phiên; chấm lại
-bằng số trtrade1 sau đóng cửa thì gần như không đổi: CR 58, PS 100, flip 77%.
+Cả ba mức cùng trên 80% chỉ có ở 2 trên 13 phiên: 10 và 14/12. Bảng này chép từ `docs/nghiem-thu-charts.md` (26/12/2026), chạy đúng hàm `gex.heat` mà trang web gọi. Bản trước ghi 77, 84, 78% là số của
+`tools/compare_month.py`: file đó không có phần kỳ xa, hoặc có nhưng sai giờ, ở 18/12 (PS 86 thay vì 29%) và 22/12 (PS 81 thay vì 61%).
 
 Đã biết:
 
@@ -189,6 +189,15 @@ bằng số trtrade1 sau đóng cửa thì gần như không đổi: CR 58, PS 1
   (`far_part`), cộng 0,5 lần vào CR, PS, wall 2, 3; không vào ô lưới và flip. Tắt ước lượng, 10 phiên: PS từ 67 lên 89%, không phiên nào kém đi, phần tăng nằm ở
   22, 23 và 24/12; CR từ 56 lên 59%, riêng 17/12 CR từ 72 xuống 28%. Hệ số 0,5 chọn trên chính 10 phiên này; để riêng từng phiên thì PS 81 tới 88%. Chỉ QQQ.
   Vì ô lưới không cộng phần này, cộng dồn các ô trên màn hình không còn ra đúng CR, PS nữa.
+- **Phần kỳ xa của 11, 14 và 15/12 lẫn cả kỳ gần (đo 26/12):** lúc 09:35 các ngày đó trtrade1 chỉ còn bảng riêng của 0DTE, các kỳ khác trả 404. Phép trừ vì vậy chỉ bớt được 0DTE, nên mọi kỳ sau 0DTE bị cộng
+  thêm 0,5 lần. Từ 16/12 trở đi trừ đủ 11 kỳ. Chưa sửa: ngày 14/12 bỏ phần này thì CR tắt ước lượng từ 100 xuống 0%, và hệ số 0,5 được chọn trên cả ba ngày đó. Muốn sửa phải chấm lại hệ số.
+- **File TradingView có phần kỳ xa (25/12):** chuỗi dán đổi sang `HT2`, mang thêm phần kỳ xa đã nhân sẵn hệ số; file Pine cũ không đọc chuỗi mới và ngược lại.
+  So với tool của mình (không phải với Quantdecay), trọn phiên, khung 1m và 5m: QQQ 11, 14, 17, 18, 21, 23, 24/12 và SPY 24/12, CR từ 97,1%, PS 100%, flip từ 99,5%.
+  Riêng 14/12 trên đĩa không có phần kỳ xa. Bỏ phần kỳ xa trong Pine thì CR và PS ngày 23/12 chỉ còn 6% và 10%.
+- **trtrade1 thay số của cả phiên sau giờ đóng cửa.** QQQ 24/12, 191 phút, bản lấy lúc 12:44 so với bản sau đóng cửa: giá lệch trung vị 0,08 điểm (lớn nhất 1,5), ô quanh
+  giá ±15 điểm lệch trung vị 22%, CR giống nhau 165/191 phút, PS 191/191. Nên số chấm lúc đang phiên không so thẳng được với số chấm sau phiên. Trong phiên, greek và giá của
+  cùng một phút có khi không chụp cùng lúc, nên CR của file TradingView chỉ khớp tool 91,4% (1m) và 89,7% (5m), lệch ở các phút 680 và 685 gần bằng nhau.
+- **Ngày đóng cửa sớm:** hỏi greek mốc 15:59 thì trtrade1 trả 404, làm mọi mã báo lỗi tối 24/12. Server giờ hỏi mốc 12:59 (`trtrade.last`).
 - Ngày 24/12 ô của mẫu ở strike 650 vọt lên khoảng 5 phút một lần, lúc đó gần bằng tổng mọi kỳ của trtrade1. Có vẻ mẫu chỉ hiện các kỳ xa ở những phút đó.
 - Bản gộp của trtrade1 còn lẫn các kỳ sau 16/04 mà mẫu không cộng: ngày 24/12 phần put kỳ xa của trtrade1 là -1.407 triệu, của mẫu -879 triệu. Đây có thể là một
   lý do hệ số phải nhỏ hơn 1.

@@ -148,7 +148,7 @@ Mốc 95% giữ nguyên, không hạ. Khối lượng ước lượng chỉ lấ
 4. **CR, PS và cả flip của Heat Tracker cộng mọi kỳ hạn.** Flip để riêng: 0DTE 28,5%, mọi kỳ 44,6%.
 5. **PS không bị giới hạn ở dưới giá.** 10/12: giá từ 657 xuống 632 mà PS vẫn 640; 21/12: giá 673 mà PS 674. PS = strike có GEX
    ròng âm nhất: khớp 99% đến 100% ở 5 phiên (10, 11, 14, 15, 16/12). Với CR, có hay không giới hạn phía chỉ chênh khoảng 2 điểm %.
-6. **Cửa sổ flip khoảng 0,75% quanh giá**, không phải 1,5%. Flip của mẫu không bao giờ cách giá quá 0,9%.
+6. **Cửa sổ flip khoảng 0,75% quanh giá**, không phải 1,5%. Flip của mẫu không bao giờ cách giá quá 0,9%. (Đính chính 26/12/2026: 24 phiên từng phút cho mốc khoảng 0,7%; server đang dùng 0,684%, đưa lưới của mẫu vào thì flip đúng 98,8% số phút của 13 phiên.)
 
 
 ## Suy ra, chưa chứng minh
@@ -168,3 +168,27 @@ Mốc 95% giữ nguyên, không hạ. Khối lượng ước lượng chỉ lấ
 - Bản lưu phiên cũ của trtrade1 có khoảng 10 kỳ gần nhất, 4 ảnh chụp mỗi phiên trong bộ này.
 - 0DTE của trtrade1 có khoảng 60 strike; lưới của mẫu có 120 hàng.
 - Wall 2 và 3 của mẫu đọc từ ảnh, 12 đến 23 phút mỗi phiên.
+
+## 26/12/2026: trả lời T046 và T041
+
+**T046, danh sách kỳ hạn.** Số đo nghiêng về việc không có danh sách cố định; chưa chứng minh trọn.
+- Ô của Heat Tracker có vẻ chỉ cộng hợp đồng có khớp lệnh trong cột đó. Khung 1 phút ngày 22/12: 40,4% của 47 ô nhảy một cột có mức nhảy bằng đúng một hợp đồng, xáo ngẫu nhiên 14,5%. Khung 5 phút chỉ 15,4% so với 9,0%. Phần còn lại chưa giải thích được.
+- Hợp với điều đó: ngày 24/12 phần kỳ xa chỉ hiện khoảng 5 phút một lần, không phải ở mọi cột.
+- trtrade1 không cho biết hợp đồng nào khớp lệnh, nên không kiểm thêm được từ nguồn này.
+- Trang Exposure thì có danh sách: khung All là tổng 17 kỳ nó liệt kê, tới 16/04/2027.
+- trtrade1 chỉ trả riêng khoảng 11 tới 12 kỳ, trong vòng 35 ngày; kỳ xa hơn trả 404, kể cả lúc phiên đang mở. Nên không ghi riêng từng kỳ xa được.
+- Cách thay thế đang chạy: lấy bản gộp mọi kỳ trừ các kỳ trả riêng, nhân 0,5, cộng vào CR và PS. Trên 8 phiên có bản gộp đúng giờ, PS từ 62% lên 90%, CR từ 49% lên 53%. Hệ số 0,5 chọn trên chính các phiên này nên phải chấm lại ở phiên mới, từ 28/12.
+
+**T041, khối lượng 0DTE.** Còn chờ nguồn.
+- Cách ghi "6% khối lượng" đo trên một buổi sáng 21/12. Các vòng đọc lưới 1 phút sau đó nghiêng về OI cộng cả khối lượng trong ngày, chỉ của hợp đồng có khớp lệnh trong phút đó. Có khối lượng thật thì thử cả hai cách.
+- trtrade1 không có khối lượng từng hợp đồng. Ước lượng từ đường giá dừng ở CR 77%, PS 84%, flip 78% (13 phiên, khung 1 phút), nên là nút riêng, tên mức kèm "est."; bật sẵn cho Heat Tracker từ 26/12/2026 theo người dùng. Không ước lượng: 66%, 77%, 50%.
+
+## 26/12/2026, vòng chỉnh cuối bằng số trtrade1: không có bản nào thay được bản đang chạy
+
+Mốc mới: tool chạy bằng số trtrade1 khớp web trên 90%. Chia 7 phiên để chỉnh, 6 phiên chấm một lần; code và khoá ở `data/ours/nghiem-thu/`. Bảng số ở `docs/nghiem-thu-charts.md`.
+
+Đã loại thêm, đừng thử lại:
+
+- Hệ số riêng cho ngoài tiền và trong tiền ở từng nhóm kỳ hạn, tách cả call và put của kỳ xa (`quet.py`). Hồi quy ô xa giá cho phần ngoài tiền kỳ 6 tới 40 ngày khoảng 0,42 tới 0,86, trong tiền gần 0 ở 5 trên 7 phiên, nhưng đưa vào thì mức kém đi.
+- Tốc độ khớp theo bảng độ tròn x khoảng cách (`toc_do.py`). Sát giá, strike chia hết 10 bị ước lượng thừa (0,64 lần), strike thường thiếu (2,1 lần). Để riêng trong nửa để chỉnh hơn 3 điểm trung bình, nhưng ở 6 phiên chấm thì PS từ 75,0 xuống 52,8%, flip từ 79,0 xuống 74,1%.
+- Bỏ phiếu giữa nhiều bộ hệ số (`y_moi.py`, `ghep.py`), giới hạn 120 strike quanh giá, chỉ lấy kỳ xa ngoài tiền, dùng ước lượng cho PS khi đã có kỳ xa.

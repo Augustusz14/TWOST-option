@@ -24,8 +24,8 @@
 
 ## Phase 6: Kiểm chứng
 - [x] T013 Kiểm thử tự động trong tests/
-- [ ] T014a [US5] Session riêng ghi số Quantdecay từng ngày vào data/quantdecay/YYYY-MM-DD.json
-- [ ] T014 [US5] Đối chiếu từng ngày trong 1 tháng bằng tools/compare_month.py
-- [ ] T015 [US5] Tìm nguyên nhân IV 0DTE lệch
+- [x] T014a [US5] Session riêng ghi số Quantdecay từng ngày vào data/quantdecay/YYYY-MM-DD.json: 24 phiên, 20/11 tới 24/12/2026
+- [x] T014 [US5] Đối chiếu từng ngày trong 1 tháng bằng tools/compare_month.py: bảng dùng 24 phiên, so được 13 (08/12 tới 24/12), 11 phiên trước đó trtrade1 không còn số. Kết quả từng thẻ ở docs/doi-chieu-quantdecay.md
+- [x] T015 [US5] Tìm nguyên nhân IV 0DTE lệch: giờ đáo hạn 17:00 thay vì 16:00, lấy khung sớm một phút, trộn hai strike. Đã sửa. Phiên thường 42/48 (88%), để riêng 7/8, CHƯA đạt 95%; ngày đóng sớm 24/12 lệch 5 điểm, chưa rõ. Số đo ở docs/suy-nguoc-cong-thuc.md, mục 26/12/2026
 - [x] T016 Suy ngược công thức GEX, flip, GWAP từ số hiển thị, ghi ở docs/suy-nguoc-cong-thuc.md
-- [ ] T017 Tìm nguồn gốc hệ số ở strike bội số 5 (ảnh hưởng wall 2 và 3)
+- [x] T017 Tìm nguồn gốc hệ số ở strike bội số 5: là phần gamma thứ hai ở các kỳ kiểu thứ Sáu, chỉ có ở Exposure, chấm 24/12 trên 96% cho kỳ từ 8 ngày của QQQ và SPY. Vì sao mẫu cộng phần đó vẫn là giả thuyết. Xem docs/suy-nguoc-cong-thuc.md, mục 26/12/2026

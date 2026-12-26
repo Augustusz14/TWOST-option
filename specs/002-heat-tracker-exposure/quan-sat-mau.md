@@ -328,3 +328,174 @@ Cả tên mục lẫn số đều đổi. Nguyên văn từng lần:
 - Các strike xa giá đều có thanh và tooltip, nên mẫu có tính chúng trong biểu đồ. Phần đóng góp rất nhỏ so với balance: chỉ hàng chục nghìn, so với hàng trăm triệu.
 - Riêng mấy số này chưa đủ để biết balance có cộng chúng hay không. Muốn biết phải đọc hết khoảng 55 thanh rồi cộng lại, tôi chưa làm.
 - Xong đã trả trang về GEX, 21/12, All expiries, cuộn lên đầu trang.
+
+### 14. Dải strike trên trục trang Exposure
+
+Đọc ngày 26/12/2026 (ngày nghỉ), QQQ, GEX. Phiên mới nhất trang tự mở ghi 25/12, cùng số với 24/12. SPOT `679.74`. Dải ghi dưới đây là lúc vừa mở, chưa chạm vào trục.
+
+| Kỳ hạn | Số thanh | Thấp – cao | Nhãn trên trục |
+|---|---|---|---|
+| All expiries | 51 | 655 – 705 | CR 680, GW 680 |
+| 0DTE · Dec 24 | 51 | 655 – 705 | flip 677.19, PS 677 |
+| 4DTE · Dec 28 | 51 | 655 – 705 | PS 670 |
+| 5DTE · Dec 29 | 51 | 654 – 710 | CR 670, GW 670, flip 676.12, PS 665 |
+| 6DTE · Dec 30 | 51 | 655 – 705 | CR 675, GW 675, PS 671 |
+| 7DTE · Dec 31 | 51 | 655 – 705 | |
+| 11DTE · Jan 4 | 51 | 654 – 725 | CR 700, GW 700, flip 677.10, PS 660 |
+| 12DTE · Jan 5 | 51 | 655 – 725 | 690, flip 678.39, PS 660 |
+| 13DTE · Jan 6 | **27** | 600 – 730 | 16 thanh dưới SPOT, 11 thanh trên |
+| 15DTE · Jan 8 | 51 | 655 – 705 | 697, flip 684.13, PS 660 |
+| 22DTE · Jan 15 (kỳ tháng) | 51 | 655 – 705 | 695, flip 678.27 |
+| 29DTE · Jan 22 | 51 | 655 – 705 | 690, flip 676.42 |
+| 36DTE · Jan 29 | 51 | 655 – 705 | 685, flip 677.15 |
+| 57DTE · Feb 19 | 51 | 555 – 805 | 695, PS 640 |
+| 64DTE · Feb 26 | 51 | 655 – 705 | CR 700, PS 660, GW 660 |
+| 85DTE · Mar 19 | 51 | 555 – 805 | CR 715, flip 676.65, PS 670, GW 670 |
+| 97DTE · Mar 31 | 51 | 595 – 805 | CR 680, flip 676.82 |
+| 113DTE · Apr 16 | 51 | 555 – 805 | 700, flip 681.80, PS 640 |
+
+- Phiên 24/12 không có kỳ 2DTE (danh sách là 0, 4, 5…). Kỳ 2DTE xem ở phiên 21/12, SPOT `677.99`: Dec 23, 51 thanh, 649 – 740, gồm 22 trên và 29 dưới. Phía trên là 740, 730, 725, 720, 715, 710, 705, 700, 695, rồi từ 690 xuống 649 đủ từng strike. Mục 13 đọc tối 21/12 thì đáy là 647, lần này là 649.
+- All expiries ở phiên khác: 21/12 là 653 – 703, 10/12 (SPOT 630.95) là 606 – 656, đều 51 thanh.
+- Quy tắc thấy được: trục vẽ **51 strike có sẵn** quanh strike gần SPOT nhất, 25 mỗi bên, đếm theo danh sách strike của kỳ đó, không theo %. Một phía thiếu strike thì bù bằng phía kia (Dec 23: 22 trên, 29 dưới). Cả kỳ có ít hơn 51 strike thì vẽ hết (Jan 6: 27).
+- **Trục lăn và kéo được.** Phiên 21/12, từ 653 – 703:
+  - Lăn chuột xuống thì thu nhỏ, thấy thêm strike: 647 – 707, rồi 640 – 712. Lăn lên thì phóng lại. Trang không cuộn theo khi con trỏ ở trên biểu đồ.
+  - Kéo thân biểu đồ xuống 150px thì trục dời, strike cao nhất từ 706 thành 719.
+  - Có nút `reset zoom` hiện ở góc trên bên phải sau khi chạm vào trục; bấm thì về đúng 51 thanh và nút biến mất.
+  - Khi thu nhỏ, nhãn strike thưa ra, còn mỗi 2 điểm một số.
+  - Mức nằm ngoài dải lúc mở (PUT SUPPORT 651) hiện ra khi thu nhỏ tới nó.
+- Nút xoay cạnh đó đổi giữa "strikes across the bottom" và "strikes down the side".
+- Đã trả trang về GEX, All expiries, phiên mới nhất.
+
+### 15. Ô giá màu của PUT SUPPORT trên trục giá
+
+Đọc 26/12/2026 qua Replay, Heat Tracker.
+
+- **PS nằm trong khung thì có ô giá**, cùng kiểu với CR và flip. Màu: PS nền `#ffb347` chữ `#0a0d12`; CR nền `#00d4ff` chữ `#0a0d12`; flip nền `#a78bfa` chữ trắng; giá hiện tại nền `#26a69a` hoặc `#ef5350` chữ trắng; con trỏ nền `#2a3140` chữ `#e8ecf4`. Ô rộng 73px, cao 18px, sát trục.
+- **Wall 2 và wall 3 không có ô giá**, chỉ có nhãn chữ. Kiểm ở 21/12 16:00, khung 5m, lúc CW2 680, CW3 685, PW3 672, PW2 650 đều trong khung.
+- Hai ô gần nhau dưới khoảng 18px thì ô vẽ sau bị bỏ. Cách 18,7px và 19,3px thì còn cả hai, cách 11,4px (CR sát giá) thì mất ô CR. Thứ tự ưu tiên thấy được: giá, CR, flip, PS.
+
+### 16. Nhãn tên mức và đường kẻ
+
+- **Đường không xuyên qua chữ.** Chữ nằm ngay trên đường: canh phải, cách trục 6px, đáy chữ cao hơn tâm đường 4px. Phông "Fragment Mono" 9,5px.
+- Mỗi nhãn có nền đen `rgba(0,0,0,0.6)`, cao 11px, rộng hơn chữ 3px mỗi bên. Nền vẽ sau dải nhiệt, nến và đường GWAP nên làm mờ những thứ nằm dưới. Chữ không có viền.
+- **Hai nhãn gần nhau không đè lên nhau.** Xếp theo giá từ cao xuống thấp, cách nhau ít nhất 11px; nhãn dưới bị đẩy xuống, ba nhãn liền nhau thì đẩy dây chuyền. Điều này thay cho câu "chữ đè lên nhau" ở mục 12.
+- Độ đậm của chữ: CR, PS 0,95; wall 2, 3 0,8; flip 1.
+- Đường mức: dải cao 3,5px kéo từ nến 09:30 tới trục, tô hai lớp. CR, PS: 0,32 rồi 0,19; wall 2, 3: 0,17 rồi 0,10.
+- Đường flip dày 2px `#a78bfa`, dưới nó có nền đen 0,7 dày 4,5px. Đường GWAP dày 1,4px `rgba(232,236,244,0.75)`, nét 6 hở 4; chữ "GWAP" ở mép trái, ngang giá trị cuối.
+- Mức ngoài khung (▲ ở mép trên, ▼ ở mép dưới): không nền; wall 0,42, CR và PS 0,81; các dòng cách nhau 11px, mức gần khung nhất nằm sát mép.
+
+### 17. GAMMA WALL trùng PUT SUPPORT, phiên 10/12
+
+Trang Exposure, GEX, All expiries, phiên 10/12, SPOT 630.95. Nhãn trên trục, nguyên văn:
+
+- Bên trái: `PUT SUPPORT 635` (`#ffb347`), ngay dưới nó 12px là `GAMMA WALL 635` (`#7c6bc4`).
+- Bên phải: `SPOT 630.95`.
+- **Vậy có nhãn "GAMMA WALL 635" riêng**, không bị gộp vào PUT SUPPORT. CR 680 nằm ngoài trục 606 – 656 nên không có nhãn. Trang không có flip (`—`).
+- Trùng CR cũng vẽ cả hai: 24/12 có `CALL RESISTANCE 680` và `GAMMA WALL 680`. CHEX 21/12 có `CALL RESISTANCE 680` và `CHARM WALL 680`.
+- Key Levels của phiên 10/12: CR 680, PS 635, flip `—`, GW 635; 0DTE 660, 627, `—`, 627; balance `+$5.14B / −$16.54B`.
+
+## Các mục còn "chưa quan sát" trong bảng kiểm, đọc 26/12/2026
+
+Chart QQQ, Replay 21/12 12:00, khung 5m, trừ chỗ ghi khác. Thử xong thì gỡ hết chỉ báo và hình vẽ, không lưu mẫu hay bố cục nào.
+
+### Hộp cài đặt Heat Tracker
+
+| Mục | Mẫu làm gì |
+|---|---|
+| 2. Wall 1 | Tắt thì mất nhãn, đường và ô giá của CR, PS. Dải nhiệt còn. Dòng trạng thái **vẫn ghi CR, PS**, kể cả sau Ok |
+| 3. Wall 2 | Tắt thì mất CW2 và PW2 |
+| 4. Wall 3 | Tắt thì mất CW3 và PW3 |
+| Flip | Tắt thì mất đường, nhãn, ô giá; dòng trạng thái vẫn ghi flip, kể cả sau Ok |
+| 21. Custom colour | Đổi Positive hoặc Negative thì Colours tự nhảy sang "Custom colour". Đổi Call walls, Put walls, Flip path, GWAP path thì Colours giữ nguyên |
+| 22. Positive, Negative | Hình đổi ngay khi hộp còn mở. Call walls theo Positive, Put walls theo Negative, trừ khi đã chỉnh riêng |
+| 23. Hoàn tác từng màu | Nút nhỏ có nhãn "Follow the chart", chỉ hiện khi màu đã bị đổi. Đang ở Custom thì hoàn tác trả về `#26a69a` và `#ef5350` |
+| 24. Call walls, Put walls | Đổi màu đường, nhãn và ô giá |
+| 25. Flip path, GWAP path | Như trên. GWAP luôn mặc định `#e8ecf4`, không theo bộ màu |
+| 34. Ok | Lưu. Mở lại trang vẫn còn |
+| 36. Esc | Trả về cũ như Cancel. Bảng màu đang mở thì Esc chỉ đóng bảng màu |
+| 37. Nút × | Đóng và **giữ thay đổi như Ok**, không phải như Cancel |
+| 38. Templates | Reset settings; Save as default; danh sách "TEMPLATES · YOURS", lúc trống ghi "None saved yet — name the settings on screen below."; ô "Save these settings as…" và nút Save. Reset settings đưa về GEX, Wall 1–3 và Flip bật, GWAP tắt, hộp vẫn mở, Cancel huỷ được. Chưa thử lưu và áp dụng một mẫu |
+
+Bộ màu (Positive / Negative / Flip): Dashboard theme và Cyan / amber `#00d4ff` `#ffb347` `#a78bfa`; Green / red `#00ff9c` `#ff4d6d` `#6ec8ff`; Green / violet `#3ecf3e` `#5f2fd8` `#ffb84d`; The chart's candle colours `#26a69a` `#ef5350` `#a78bfa`. Ô màu mở bảng riêng của trang: 152 ô (19 × 8), ô nhập mã hex, "Custom" và "+ Add"; chọn xong bảng vẫn mở.
+
+### Chú giải trên chart
+
+| Mục | Mẫu làm gì |
+|---|---|
+| 39. Hide / Show | Mất hết hình và ô giá. Dòng chú giải mờ đi nhưng còn số. Bấm vào tên chỉ báo cũng ẩn, hiện |
+| 40. Bánh răng | Mở hộp cài đặt, luôn ở tab Inputs |
+| 41. Remove, thêm lại | Gỡ ngay, không hỏi. Thêm lại thì về mặc định, không nhớ cài đặt cũ |
+| 42. More | Visual order (Bring to front, Bring forward, Send backward, Send to back); Visibility on intervals (Current interval and above, and below, only, All intervals); Move to (New pane above, New pane below); Pin to scale (Pinned to price scale, No scale (fullscreen)); Hide; Remove; Settings… |
+| Thu gọn chú giải | Nút mũi tên dưới dòng cuối ("Collapse"). Thu lại còn mũi tên và số chỉ báo, nhãn "Show 1 indicator" |
+
+### Exposure trên chart
+
+- Chart mẫu **có** chỉ báo Exposure (mục 12 ghi chưa có vì lúc đó chưa thêm). Cột rộng 140px sát trục, vẽ dưới nến, trục 0 ở giữa cột là đường chấm.
+- Mục 44: Tâm thanh đúng strike khi kéo và zoom: kiểm 672 – 704, lệch không quá 0,01. Thanh cao tối đa 18px, zoom xa thì mỏng còn khoảng 6px.
+- Mức: CR và flip là đường nét đứt kèm ô giá; GAMMA WALL là nét đứt `#7c6bc4` và khung viền quanh thanh, không có ô giá; SPOT là dải nền mờ và nét chấm trắng. **Không có chữ tên mức.**
+- Dòng chú giải: `Exposure peak 680.00`; chọn kỳ thì `Exposure expiry 2026-12-21 · 0DTE peak 670.00`.
+- Tooltip hiện khi con trỏ ở bất kỳ đâu ngang strike đó: `$683 net +$39.7M | Net Call +$42.9M | Net Put −$3.1M`.
+- Mục 45: Greek: đổi trong hộp thì chỉ thấy sau Ok. DEX peak 650; CHEX peak 715, flip 679.02; VEX peak 650, CR 700, flip 680.92.
+- Mục 46: Kỳ hạn: đổi là thấy ngay sau lớp mờ.
+- Trong Replay, thanh giống hệt nhau ở 10:00, 14:00 và 16:00 (`$679 net +$23.1M`), chỉ đường SPOT chạy theo giá.
+- Mục 47: Flip xa giá: trên trang Exposure, mọi flip đã đọc đều cách SPOT không quá 0,65% (Jan 8: 684.13, SPOT 679.74); 17/12 chỗ đổi dấu gần nhất cách 2,5% thì ghi `—` (mục 5). Ở Heat Tracker, đọc từng phút 24 phiên được 7.136 giá trị flip thì chỉ 9 giá trị cách giá quá 0,7%, xa nhất 1,74% (20/11 13:57). Ngoài khoảng đó dòng trạng thái không ghi flip. Có vẻ mẫu chỉ tìm flip trong khoảng 0,7% quanh giá; đây là suy đoán từ số đọc, trang không nói.
+
+### Tooltip của Greek khác (mục 2 ở trên, nay đã bấm Ok)
+
+`$680 | DEX | +$2.47B`, `$674 | DEX | −$815.3M`; `$680 | VEX | +$61.9M`; `$680 | CHEX | −$1.1M`, `$677 | CHEX | −$784K`, `$674 | CHEX | +$447K`. Dòng cuối vẫn là giờ và O/C của nến. Greek nào cũng có $ và đuôi K, M, B. Nhãn flip đổi tên DELTA FLIP, VANNA FLIP, CHARM FLIP. CR, PS, flip, tường và GWAP đều đổi theo greek; số `live` không đổi. CHEX có CR 670 và PS 680, tức CR có thể nằm dưới giá.
+
+### Hộp EOD levels
+
+| Mục | Mẫu làm gì |
+|---|---|
+| All, None | None: mất hết đường, hộp, nhãn ngay khi hộp còn mở. All: hiện lại hết |
+| Cancel, Esc | Trả về cũ |
+| Nút × | Giữ thay đổi như Ok |
+| Templates | Cùng danh sách như Heat Tracker |
+
+Mặc định: Most lines 20, Box height 0,04. Dòng chú giải `EOD levels CR 680.00 PS 630.00 GW 680.00 CR 0DTE 680.00`, mỗi số theo màu của mức. Nhãn hạng ghi `Γ-1`, `Γ-3`, `Γ-4`… ở mép phải, canh giữa đường; hai mức 0DTE cùng giá thì hai nhãn nằm cạnh nhau (`GW · 0DTE`, `CR · 0DTE`).
+
+### Chart, thanh công cụ và Replay
+
+| Mục | Mẫu làm gì |
+|---|---|
+| 48. Đổi mã | Gõ mã rồi Enter, chart giữ nguyên khung, chỉ báo và giờ Replay. Nến và bảng Exposure đổi trước; Heat Tracker **giữ lưới và mức của mã cũ** cho tới khi tải xong, lần thử này hơn 6 giây. SPY 21/12 12:00: `CR 733 PS 700 flip 729.13` |
+| 49. Đổi khung | 1m, 3m, 5m, 15m, 30m, 1h, 4h, D, W ghim sẵn; "All intervals" có thêm 2m, 10m, 45m, 2h, 3h, M, nút Add và Unpin. Khung 1m và 5m cho tường 2, 3 khác nhau ở cùng một giờ |
+| 50. Kéo ngang, dọc | Kéo thân chart dời cả hai trục. Kéo dọc rồi thì hiện nút A ("Auto (fits data to screen)") cạnh nút L |
+| 51. Zoom | Lăn dọc: co giãn trục giờ. Lăn ngang: dời trục giờ. Lăn trên trục giá vẫn co giãn trục giờ; muốn co giãn giá thì kéo trục giá |
+| 52. Con trỏ | Hai đường nét 3 hở 3 `#8a93a6`; ô giá trên trục; ô giờ ở đáy dạng `Mon 21 Dec '26  10:30`; O, H, L, C ở góc theo nến dưới con trỏ |
+| Nút L | Thang log: nhãn giá cách không đều, nút sáng lên. Bấm lại thì về cũ |
+| ETH | Bật: có nến trước và sau giờ, nền vùng ngoài giờ sáng hơn (`rgba(192,199,212,0.05)`). Tắt: chỉ còn 09:30–16:00, các phiên nối liền nhau |
+| Kiểu nến | Candles, Bars, Line, **Area**. Line là đường `#2f7bff` 1,6px nối giá đóng; Area thêm nền chuyển sắc bên dưới |
+| Đường | Trend line (⌥T), Ray, Extended line, Horizontal line (⌥H), Horizontal ray (⌥J), Vertical line (⌥V) |
+| Dự báo và đo | Long position, Short position, Price range, Date range; Measure là nút riêng |
+| Trend line | Bấm hai điểm. Đường `#2f7bff`, đang chọn dày 2,5px và có hai đầu tròn trắng; trục giá và trục giờ tô xanh phần đường đi qua. Có thanh nổi: Templates, Line color, Text color, Line width, Line style, Settings, Lock, Remove, More |
+| Rectangle | Viền xanh, nền xanh mờ, 8 điểm kéo; hai mép có ô giá trên trục |
+| Measure | Hộp xanh lá, mũi tên hai chiều, ba dòng: `+1.98 (0.29%)`, `17 bars, 1h 25m`, `Vol 544.2K`. Không tính là hình vẽ |
+| Dời hình, sửa đầu mút | Kéo thân đường thì cả đường dời theo; kéo đầu tròn thì chỉ đầu đó đổi |
+| Undo, Redo | Bớt và thêm lại hình vừa vẽ |
+| Lock all | Bật thì kéo hình không dời |
+| Hide all | Mất hình, số đếm "1 drawing" giữ nguyên |
+| Remove drawings | Nút thùng rác cuối cột xoá mọi hình của mã đó, **có hỏi lại**. Xoá một hình thì dùng Remove trên thanh nổi |
+| Magnet | Off, Weak magnet, Strong magnet. Chưa thử độ hút |
+| Replay | Tới, lùi một nến: 5 phút ở khung 5m, 1 phút ở khung 1m. Tốc độ 1×, 2×, 5×, 10×, 30×, 60× tính bằng phút mỗi giây (5× chạy 30 phút trong 6 giây). Pause đứng lại đúng chỗ. "Back to the start" về giờ bắt đầu xem lần đó, không phải 09:30. Exit thì về chart hiện tại |
+| Replay: đổi ngày | Previous, Next trading day và ô ngày đều dùng được; đổi ngày thì khung giá và khung giờ về tự động |
+| Layouts | Bố cục từ 1 tới 6 khung, 28 kiểu. "1 left, 2 right": ba khung cùng mã, mỗi khung có thanh khung giờ và nút phóng to riêng, con trỏ không chạy theo nhau. "Saved layouts" có 4 chỗ lưu |
+| Side panel | Bật thì có bảng Exposure bên phải, cùng trục giá với chart. Một, hai hoặc ba khung cạnh nhau; Sync crosshair; chọn mã riêng cho khung (theo chart, hoặc QQQ, SPY, SPX, NDX, IWM, DIA) |
+| Frame content | Exposure profile, Open interest by strike, OI × IV by strike, Heat Ladder, Volatility skew, Trade plan |
+| Menu dưới | Market Data mở bảng 7 mục: Exposure, OI Explorer, Volatility, Levels, Scanner, Dark Pool, Volatility Index (chưa mở) |
+
+### Surface CHEX
+
+Thang màu của Exposure Surface ở CHEX **có $**: `+$12K` ở trên, `−$12K` ở dưới. Greek Surface (greek một hợp đồng) ghi số thường: `0.0531` và `0.0035`.
+
+### Hình của các chỉ báo chưa dựng (mục 4 ở trên)
+
+- **Heat ladder**: lưới 4 cột kỳ hạn × hàng strike, rộng 120px sát trục, ô đậm nhạt theo độ lớn, vẽ dưới nến. Chú giải `Heat ladder peak 670.00 pos/neg 31/0`. Inputs: Measure (Net GEX, DEX, CHEX, VEX, Open Interest, Premium, Volume, Trade Count; Call hoặc Put theo từng Greek, IV, Price), Expiries (0DTE tới 60DTE, mặc định 7DTE), Width 120. Style: Positive, Negative, Peaks.
+- **Flow Tracker**: khung riêng ở đáy chart. Trên là đường Calls xanh, Puts cam, đường 0 nét đứt, thang tiền ở bên phải; dưới là cặp cột call, put mỗi 5 phút. Chú giải `Calls −$2.1M Puts +$228K total −$1.9M bucket $5.2M / $3.2M`. Inputs: Moneyness (All, ITM, ATM, OTM), Expiries (0DTE, All), Bar style (Call / Put, Flow vector).
+- **Volatility Flow**: khung riêng ở đáy. Trên là IV xanh và ARV cam; dưới là vùng Call − Put, dương xanh, âm cam. Chú giải `IV 22.9% ARV 12.8% Call − Put 39.1K bucket C/P 48.0K / 29.1K`. Inputs: Moneyness, Expiries.
+- **Big Option Trades**: không thêm được lúc đọc nên chưa có hình.
+
+### Còn chưa xem
+
+Lưu và áp dụng một mẫu trong Templates; lưu bố cục; độ hút của Magnet; Ray, Horizontal line, Vertical line, Short position mới đọc tên, chưa vẽ; hình của Big Option Trades.

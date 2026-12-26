@@ -32,7 +32,7 @@ Mức 6% và cửa sổ flip 1,5% mới đo trong một buổi sáng của một
 
 ## Chưa khớp
 
-1. **Strike bội số 5 ở kỳ từ 3DTE trở lên: đã mô tả được, chưa biết lý do.** (Đính chính 23/12/2026: chấm 123 lượt đọc trên nhiều phiên thì phần cộng thêm này làm CR, PS, wall của QQQ kém đi, nên đã bỏ với QQQ; mẫu lúc có lúc không, nghi là bản ghi đôi và hợp đồng FLEX. Xem `data/ours/exposure-thu/README.md`.) Quantdecay cộng thêm một phần gamma ở strike bội số 5, call và put như nhau: `0,19 / (1 + |K − F| / 5)²` với F là giá forward. Phần này không phụ thuộc kỳ hạn hay IV, nên **không phải gamma Black-Scholes** và không phản ánh thêm vị thế nào. Đưa vào để số giống mẫu, đánh dấu là hiệu chỉnh trong `server/gex.py` (`ROUND_*`), áp cho QQQ, SPY, GLD, 3 đến 45 ngày.
+1. **Strike bội số 5 ở kỳ từ 3DTE trở lên: đã mô tả được, chưa biết lý do.** (Câu trả lời mới nhất ở mục 26/12/2026 cuối trang. Đính chính 23/12/2026: chấm 123 lượt đọc trên nhiều phiên thì phần cộng thêm này làm CR, PS, wall của QQQ kém đi, nên đã bỏ với QQQ; mẫu lúc có lúc không, nghi là bản ghi đôi và hợp đồng FLEX. Xem `data/ours/exposure-thu/README.md`.) Quantdecay cộng thêm một phần gamma ở strike bội số 5, call và put như nhau: `0,19 / (1 + |K − F| / 5)²` với F là giá forward. Phần này không phụ thuộc kỳ hạn hay IV, nên **không phải gamma Black-Scholes** và không phản ánh thêm vị thế nào. Đưa vào để số giống mẫu, đánh dấu là hiệu chỉnh trong `server/gex.py` (`ROUND_*`), áp cho QQQ, SPY, GLD, 3 đến 45 ngày.
    - Khớp trên 22 số của kỳ 3, 10 và 25DTE: lệch trung bình 56% xuống 5,4%. Khớp một kỳ rồi chấm trên kỳ kia: 2,8% và 4,5%.
    - Chấm trên số không dùng khi khớp: 5 strike bội số 5 của bảng mọi kỳ hạn, tổng lệch 50,5% xuống 7,7%; dealer balance họ +22,66 / −17,31 tỉ, mình +23,38 / −16,81 (trước đó +12,49 / −10,80); flip 10DTE họ 674,07, mình 674,06 (trước đó 674,33).
    - Mức trên 45 ngày: dữ liệu không phân biệt được giới hạn 25 với 67 ngày; từ 88 ngày thì sai rõ (23%). Kỳ 1 và 2 ngày chưa đo.
@@ -45,7 +45,7 @@ Mức 6% và cửa sổ flip 1,5% mới đo trong một buổi sáng của một
 3. **OI Yahoo sai ở vài strike 0DTE** (673 put 217, 678 put 13, 682 put 1 trong khi strike bên cạnh hàng nghìn). Đã tránh được khi có số trtrade1; lúc phải lùi về Yahoo thì giao diện liệt kê các strike này.
 4. **Ô GEX quá khứ**: từ 22/12 phần OI lấy theo từng phút của trtrade1; phần khối lượng vẫn dùng IV hiện tại cho cả phiên. Chưa đo lại.
 5. **Cửa sổ flip 1,5% cần kiểm lại bằng Replay.** (Đã kiểm 23/12/2026: flip GEX nhận cả hai chiều đổi dấu, trong 0,684% quanh giá; đúng 56/60 trên số của mẫu ở phiên để riêng, quy tắc cũ 44/60.) Áp công thức lên 9 phiên QQQ của trtrade1 (08 đến 18/12): 17/12 trống cả 390 phút, 10/12 trống 157 phút, 14/12 trống 15, 18/12 trống 22. Nếu Quantdecay vẫn vẽ flip ở những phút đó thì cửa sổ này sai.
-6. **ARV** (vol thực tế trong phiên). Quét 4.736 cách trên 7 mốc, cách tốt nhất vẫn lệch tới 23% và phải nhân hệ số tự chọn, nên không nhận.
+6. **ARV** (vol thực tế trong phiên). (Đã tìm ra công thức 26/12/2026, xem mục cuối trang.) Quét 4.736 cách trên 7 mốc, cách tốt nhất vẫn lệch tới 23% và phải nhân hệ số tự chọn, nên không nhận.
 7. **IV Rank** lệch trung bình 2,2, lớn nhất 7,1: cần IV 60 phiên trước, mà hợp đồng cũ không còn, nên các ngày đó ước tính từ VXN.
 8. **Hạng của VRP**: phân vị trên 200 phiên ra 4,0, họ hiện 4. Mới có một điểm; cửa sổ từ 180 đến 230 phiên đều ra gần 4.
 
@@ -167,3 +167,57 @@ Tìm được:
   được số liệu ủng hộ: có kỳ xa rồi, tổng call vẫn chỉ bằng nửa của mẫu.
 - Hiệu chỉnh strike tròn: 8 phiên lúc đóng cửa, có hay không đều đúng 12/24 (CR, PS, wall), nên chưa có lý do để đổi.
 - `python -m tools.save_gex` lưu thêm bản gộp này (`all.json.gz`) để phân tích sau.
+
+## 26/12/2026: bộ Volatility trên 13 phiên, IV 0DTE và strike bội số 5
+
+Số của mình là bản trtrade1 trả sau giờ đóng cửa. Công thức chọn trên 10 phiên 08/12 tới 21/12. Ba phiên 22, 23, 24/12 để riêng: số mẫu chỉ có sau khi đã chốt công thức. Bảng đủ thẻ và đủ phiên: [doi-chieu-quantdecay.md](doi-chieu-quantdecay.md).
+
+### Vì sao IV 0DTE lệch
+
+Tìm được ba nguyên nhân, cả ba đã sửa trong `server/volatility.py`:
+
+| Nguyên nhân | Số đo | Đã sửa |
+|---|---|---|
+| Giờ đáo hạn. trtrade1 tính tới 16:00, mẫu tính tới 17:00 | Thời gian còn lại suy từ greek của nguồn: 21/12 lúc 09:45, 12:00, 15:30 ra 6,23, 4,02, 0,54 giờ, tức đúng 16:00. Lệch trung bình với mẫu khi thử 16:00, 16:30, 17:00, 17:30: 10,2, 3,6, 0,4, 2,3 điểm vol | từ trước |
+| Sớm một phút. Số nguồn ghi ở phút m là lúc phút m bắt đầu, nên nến 10:00 đóng ở khung 10:05, không phải 10:04 | Giá lệch trung vị 0,24 xuống 0,03 USD | 26/12 |
+| Trộn hai strike. Mẫu dùng strike gần giá nhất, trung bình call và put | Đạt 75% lên 88% (35/40) | 26/12 |
+
+- Kết quả: 42/48 mốc của 12 phiên thường lệch không quá 0,5 điểm (88%), riêng hai phiên thường để riêng 7/8. Bỏ từng phiên rồi chọn lại phút từ các phiên kia: vẫn 42/48. **Chưa đạt 95%.**
+- Sáu mốc trượt: 09/12 lúc 12:00 và 14:00, 10/12 lúc 12:00 và 15:30, 11/12 lúc 12:00, 22/12 lúc 10:00. Bốn mốc lệch dưới 1 điểm. 11/12 lệch 3,9 điểm và không phút nào quanh đó ra số của mẫu; có thể số mẫu bị đọc nhầm, chưa kiểm được.
+- **Ngày đóng sớm 24/12 lệch hẳn:** 10:00 mình 19,3, mẫu 14,5; 12:00 mình 15,8, mẫu 10,0. IV suy từ greek của nguồn hôm đó còn tăng tới 71% lúc 12:59. Mới có một ngày đóng sớm nên chưa sửa gì. Tính cả ngày này thì đạt 42/50 (84%).
+
+Đã loại:
+- Strike: nội suy hai strike quanh giá 82%, chỉ hợp đồng ngoài tiền 75%, chỉ trong tiền 82%.
+- Khung khác: 3 phút sau đầu nến 67%, 4 phút 77%, 6 phút 69%, 7 phút 62%, so với 5 phút 88%.
+- Lãi suất: đổi từ 0 tới 0,047 gần như không đổi kết quả.
+- Giá giữa hay giá khớp: không thử được, trtrade1 chỉ trả IV và greek, không trả giá mua bán.
+
+### ARV
+
+ARV của nến 5 phút = căn(tổng bình phương 5 lợi suất 1 phút của nến / 6 × 252 × 390). Mẫu số là 6, không phải 5; chưa rõ vì sao.
+- Trên giá từng phút của chính mẫu (11 phiên 07/12 tới 21/12): 44/44 mốc, lệch lớn nhất 0,2 điểm. Công thức đúng.
+- Trên giá trtrade1: 28/51 mốc (55%), phiên để riêng 7/11. **Chưa đạt**, vì giá mỗi phút của nguồn lệch mẫu khoảng 0,03 USD, và lợi suất 1 phút nhỏ nên lệch đó thành 0,75 điểm vol.
+- Mới kiểm ở khung 5 phút. Khung khác đang dùng cùng cách tính nhưng chưa có số mẫu để so.
+
+### Mặt IV cuối phiên
+
+- **Mẫu chụp sau 16:15, không phải 15:59.** Kỳ từ 4 ngày, IV ATM lệch không quá 0,5 điểm: bản 16:45 đạt 85/85 ở 6 phiên 17/12 tới 24/12, trong đó phiên để riêng 47/47. Bốn phiên 08/12 tới 11/12 nguồn chỉ còn bản 16:14, ba phiên 14/12 tới 16/12 còn bản 16:30; gộp 13 phiên là 173/193 (90%). Server nay hỏi 16:45, 16:30, 16:14 theo thứ tự.
+- **trtrade1 chưa trừ cổ tức.** Trước 21/12, IV put và IV call hở nhau như forward thừa khoảng 1,0 tới 1,5 USD, chỉ ở các kỳ từ 21/12 trở đi. Từ phiên 21/12 thì hết hở. Trùng ngày QQQ trừ cổ tức. Server nay dời forward cho hai phía gặp nhau: RR25 kỳ từ 4 ngày từ 25% lên 61% trên 10 phiên, phiên để riêng 17/20 (85%). Vẫn chưa đạt.
+- **Kỳ 1 tới 3 ngày không khớp được:** 5/23. Ở kỳ 1 ngày, giá lệch 0,07 USD đã làm IV đổi 0,5 điểm, còn sau giờ đóng cửa nguồn chỉ có một giá mỗi 10 phút. Biên độ Expected Move, C và P gần giá nhất, Smile kỳ đầu đều dùng kỳ này nên trượt theo.
+- **Giá mốc Expected Move lúc 09:00:** hai phiên có ghi giá lúc 09:00 (23 và 24/12) lệch 0,13 và 0,02 USD. Các phiên trước không có giá này nên dùng giá 09:30 và phần lớn trượt.
+- **Số "fit" của mẫu không dựng lại được.** Thử 13 cách tính sai số, tương quan cao nhất 0,47. Mẫu khớp đường cong trên báo giá thô, trtrade1 chỉ cho một IV đã lọc mỗi strike. Vì vậy tool không đánh dấu kỳ nào "fit quá lỏng", còn mẫu đánh dấu 69/102 kỳ.
+- **Realised 20 phiên:** công thức của server tính trên giá đóng cửa của chính mẫu ra 37,8, 30,5, 29,6, 29,2 cho 21 tới 24/12; mẫu ghi 38,0, 30,4, 29,5, 29,1. Tool chưa hiện được vì trtrade1 mới có 13 phiên.
+
+### Strike bội số 5: câu trả lời hiện tại
+
+Đo được:
+- Mẫu cộng một phần gamma thứ hai ở strike bội số 5 của các kỳ kiểu thứ Sáu, dạng φ((K − F) / s) / s, cao bằng phần thường. Bề rộng s tuỳ strike cách giá bao nhiêu nấc 5 điểm.
+- Bộ số khoá ngày 23/12, chấm ngày 24/12 trong phiên, kỳ từ 8 ngày: QQQ CR, PS, flip, wall đúng 29, 30, 29, 29 trên 30; SPY 29 trên 29 cả bốn. Hai ngày, giá QQQ 670 tới 683, SPY 728 tới 741.
+- Công thức cũ `0,19 / (1 + |K − F| / 5)²` sai với QQQ và đã bỏ. Heat Tracker không có phần cộng thêm này.
+
+Còn là giả thuyết:
+- Vì sao mẫu cộng phần đó. s gần với bề rộng của một kỳ sắp đáo hạn, nhưng không mặt IV nào của trtrade1 cho ra đúng s (sai ít nhất 21%).
+- Bản ghi đôi hoặc hợp đồng FLEX. Giải thích được vài trường hợp lúc đóng cửa (khoảng 381.000 hợp đồng ở kỳ 08/01), chưa giải thích được hết.
+- Vì sao sau giờ đóng cửa phần này lúc có lúc không theo từng kỳ.
+
+Chi tiết: `data/ours/exposure-thu/README.md` (chỉ có trên máy).
