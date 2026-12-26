@@ -100,7 +100,7 @@ def send(url, key=None):
 def get(url, params=None, **_):
     code, text = send(f"{url}?{urlencode(params)}"); return SimpleNamespace(status_code=code, json=lambda: json.loads(text))
 E, H = "/api/gex/exposure?ticker=QQQ&greek=", "/api/gex/heat?ticker=QQQ&scope=all&mode=live&greek="
-URLS = [E + x + e for x in ("gex&exp=all", f"gex&exp={DAY}", "gex&exp=2027-01-08", "dex&exp=all", f"gex&exp=all&session={BEFORE}") for e in ("", "&est=1")]
+URLS = [E + x + e for x in ("gex&exp=all", f"gex&exp={DAY}", "gex&exp=2027-01-08", "dex&exp=all", f"gex&exp=all&session={BEFORE}", f"gex&exp=all&session={DAY}&replay=1") for e in ("", "&est=1")]
 URLS += [H + "gex&minutes=5", H + "vex&minutes=1"] + ["/api/gex/eod?ticker=QQQ&greek=" + g for g in trtrade.GREEKS] + ["/api/bars?ticker=QQQ&interval=1m", "/api/vol/snapshot?ticker=QQQ", "/api/vol/intraday?ticker=QQQ&exp=0&minutes=5", "/api/vol/history?ticker=QQQ&lookback=60&window=20"]
 if sys.argv[1] == "page":
     import desk
@@ -119,7 +119,7 @@ else:
         while not gex._far and time.time() < end: time.sleep(.02)
 trtrade.STORE, trtrade.PAST_GAP = Path(tempfile.mkdtemp()), 0
 if sys.argv[1] == "page": assert desk.login("x") == ""
-ask(URLS[10]); rest(); app._cache.clear()  # phần kỳ xa của Heat Tracker tải ở nền
+ask(next(u for u in URLS if u.startswith(H))); rest(); app._cache.clear()  # phần kỳ xa của Heat Tracker tải ở nền
 print(json.dumps({u: ask(u) for u in URLS}))
 '''
 
@@ -192,7 +192,7 @@ class OpenSession(unittest.TestCase):
     def test_estimate_adds_only_where_it_says(self):
         got = {u.split("greek=")[1]: b["estimated"] for u, (_, b) in self.page.items() if "est=1" in u}
         self.assertEqual(got, {"gex&exp=all&est=1": True, "gex&exp=2026-12-22&est=1": True, "gex&exp=2027-01-08&est=1": False,
-                               "dex&exp=all&est=1": False, "gex&exp=all&session=2026-12-21&est=1": False})
+                               "dex&exp=all&est=1": False, "gex&exp=all&session=2026-12-21&est=1": False, "gex&exp=all&session=2026-12-22&replay=1&est=1": False})
         rows = lambda x: next(b["rows"] for u, (_, b) in self.page.items() if u.endswith(x))
         self.assertNotEqual(rows("greek=gex&exp=all&est=1"), rows("greek=gex&exp=all"))
 
@@ -219,12 +219,12 @@ class Snapshot(unittest.TestCase):
         cls.urls = [u for _, u in snapshot_page.urls("QQQ", ["2026-12-28"])]
 
     def test_every_option_of_the_panel(self):
-        """Giao diện thêm tham số mới vào địa chỉ /api/ thì phải chụp thêm. Riêng session (phiên cũ) thì trang nói lý do."""
+        """Giao diện thêm tham số mới vào địa chỉ /api/ thì phải chụp thêm. Riêng tham số của phiên cũ và Replay (luôn đi kèm session) thì trang nói lý do."""
         used = set()
         for name, js in self.files.items():
             if name.endswith(".js"):
                 used |= {k for url in re.findall(r"`(?:/api/|\$\{[VE]\})[^\n]*", js) for k in re.findall(r"[?&](\w+)=", url)}
-        self.assertEqual(used - {k for u in self.urls for k, _ in parse_qsl(urlsplit(u).query)}, {"session"})
+        self.assertEqual(used - {k for u in self.urls for k, _ in parse_qsl(urlsplit(u).query)}, {"replay", "oi"})
 
     def test_estimate_button(self):
         """Mỗi địa chỉ Exposure có cặp của nó khi bật nút ước lượng."""

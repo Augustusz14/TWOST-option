@@ -2,10 +2,10 @@
 import { C, h, nf, pct, strike, scope, short, cash, clock, dayOf, dateKey, day, icon, pick, actions, closeMenus } from "./kit.js";
 import { COLORS, inkOn, reason, drawLevels, fadeBar } from "./indicators/shared.js";
 import { withEst, drawIndicator, cellAt } from "./indicators/heat-tracker.js";
-import { EXPO, greekMarks, expoEst, rowAt, drawExposure } from "./indicators/exposure.js";
-import { drawEod } from "./indicators/eod-levels.js";
+import { greekMarks, chartMarks, expoEst, rowAt, drawExposure, dockWidth, nearRows, peakColor } from "./indicators/exposure.js";
+import { drawEod, eodLevels } from "./indicators/eod-levels.js";
 import { drawOi, drawRange } from "./indicator.js";
-import { openSettings, loadSettings, saveSettings, defaultsOf, spansFor, drawnOn } from "./settings.js";
+import { openSettings, loadSettings, saveSettings, defaultsOf, spansFor, spanOn, drawnOn } from "./settings.js";
 import { levelTiles } from "./exposure.js";
 import { GROUPS, TOOLS, drawShape, hitShape } from "./drawings.js";
 import { stamp } from "./sources.js";
@@ -113,11 +113,12 @@ export function charts(app) {
     heat: () => (HEAT_MIN[st.iv] ? `/api/gex/heat?ticker=${app.ticker}&scope=all&mode=live&greek=${st.set.heat.greek}&minutes=${HEAT_MIN[st.iv]}${ses(st.day)}` : null),
     // Kỳ hạn đã lưu mà mã này không có (đã đáo hạn, hoặc đổi mã) thì lấy tất cả kỳ. session: ngày phiên, trống là phiên đang xem trong Replay, không thì mới nhất.
     // Trong Replay (Session để trống): OI phiên trước với giá, IV lúc 09:31 của ngày đang xem, đứng yên cả phiên; trước 09:31 là bảng cuối phiên trước (mẫu, specs/008-replay-nhu-mau).
+    // Ô Session trong Replay chỉ đổi OI, IV sang bảng của ngày đó (oi=); giá vẫn là giá của ngày đang xem. Ngoài Replay thì là bảng của chính phiên đó.
     expo: () => {
-      const S = st.set.expo, x = S.exp, part = S.session || !st.day ? "" : expoPart(days, st.day, st.replay - nineOf(st.replay));
+      const S = st.set.expo, x = S.exp, part = st.day ? expoPart(days, st.day, st.replay - nineOf(st.replay)) : S.session ? `&session=${S.session}` : "";
       if (part == null) return null;
-      const ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x) && !(part.endsWith("&replay=1") && x < st.day);
-      return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${S.session ? `&session=${S.session}` : part}${S.estVol ? "&est=1" : ""}`;
+      const ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x) && !(st.day && x < st.day);
+      return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${part}${S.session && part.endsWith("&replay=1") ? `&oi=${S.session}` : ""}${S.estVol ? "&est=1" : ""}`;
     },
     // Trong Replay: mức chốt của phiên TRƯỚC ngày đang xem, kể cả khi ngày đó là phiên vừa đóng cửa (mẫu cũng vậy, 24/12/2026).
     eod: () => `/api/gex/eod?ticker=${app.ticker}&greek=${st.set.eod.greek}${ses(st.day)}`,
@@ -222,7 +223,7 @@ export function charts(app) {
     const heatOn = on.heat && hd && drawnOn(HS, st.iv), expoOn = on.expo && D.expo && expoFits() && drawnOn(XS, st.iv);
     const ES = st.set.eod, eodOn = on.eod && D.eod?.ticker === app.ticker && D.eod.greek === ES.greek && drawnOn(ES, st.iv);
     let lv = [];
-    const gap = expoOn ? (+XS.width || EXPO.width) + 10 : 0; // OI, IV đứng bên trái thanh Exposure khi cả hai cùng bật
+    const gap = expoOn ? dockWidth(XS, view) + 10 : 0; // OI, IV đứng bên trái thanh Exposure khi cả hai cùng bật
     const layer = {
       eod: () => { if (eodOn) drawEod(g, D.eod, view, { style: ES, part: "lines" }); },
       // Khung ngày trở lên chỉ còn các mức: lưới, flip và GWAP là số trong phiên
@@ -236,13 +237,13 @@ export function charts(app) {
     };
     for (const id of st.order) layer[id]();
     if (expoOn) {
-      const x = drawExposure(g, D.expo, view, { style: XS, part: "labels", avoid: keyBox() }), had = new Set((HS.scale ? lv.filter((l) => l.tag) : []).map((l) => nf(l.value)));
-      if (XS.scale) axis.push(...x.filter((l) => !had.has(nf(l.value)))); // trùng giá với nhãn Heat Tracker thì không lặp ô trên trục
+      const x = drawExposure(g, D.expo, view, { style: XS, part: "labels", avoid: keyBox() });
+      if (XS.scale) axis.push(...x.map((l) => ({ ...l, from: "expo" })));
       lv = Object.assign([...lv, ...x.filter((l) => l.name && !l.visible).map((l) => ({ ...l, tag: false }))], { dots: lv.dots, paths: lv.paths });
     }
     drawLevels(g, lv, view);
     const eodAt = eodOn ? drawEod(g, D.eod, view, { style: ES, part: "labels" }) : []; // nhãn EOD nằm trên nhãn mức, như mẫu
-    if (ES.scale) axis.push(...eodAt.filter((l) => !(HS.scale && lv.some((q) => q.tag && nf(q.value) === nf(l.value))))); // trùng giá với nhãn Heat Tracker thì không lặp
+    if (ES.scale) axis.push(...eodAt.map((l) => ({ ...l, from: "eod" })));
     if (!st.hide) for (const m of [...marks, draft].filter(Boolean)) drawShape(g, m, plot(), m === picked);
 
     // Trục giá và trục giờ
@@ -258,14 +259,15 @@ export function charts(app) {
     // nến cuối gần như luôn đã đóng và đồng hồ không bao giờ hiện. Chỉ hiện khi số còn mới (nến cuối bắt đầu chưa quá một nến cộng 5 phút), tức thị trường đang chạy.
     const age = Date.now() / 1000 - last[0], left = D.step - (age % D.step), live = intraday() && st.replay == null && age >= 0 && age < D.step + 300;
     // Nhãn màu trên trục giá. Hai ô chồng nhau thì mẫu bỏ ô đứng sau theo thứ tự giá, CR, flip, PS (đọc 26/12/2026: cách 18,7 px còn cả hai, 11,4 px thì mất ô CR sát giá).
-    // Ô của Exposure rồi EOD levels xếp sau ba mức của Heat Tracker: chỗ này mẫu chưa cho thấy.
-    const rank = (l) => (l.flip ? 1 : l.name.startsWith("CALL") ? 0 : 2), own = (HS.scale ? lv.filter((l) => l.tag) : []).sort((p, q) => rank(p) - rank(q));
+    // Nhiều indicator cùng bật thì các ô xếp chung từ giá cao xuống thấp; trùng giá thì indicator đứng trước trong chú giải thắng (đọc 26/12/2026).
+    const turn = (l) => st.list.indexOf(l.from), cent = (l) => Math.round(l.value * 100);
+    const own = [...(HS.scale ? lv.filter((l) => l.tag).map((l) => ({ ...l, from: "heat" })) : []), ...axis].sort((p, q) => cent(q) - cent(p) || turn(p) - turn(q));
     const chips = [{ y: ly, h: (live ? 30 : 18) * K, s: nf(last[4]), c: col, ink: "#fff", sub: live ? `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(Math.floor(left % 60)).padStart(2, "0")}` : null },
-      ...[...own, ...axis].map((l) => ({ y: yOf(l.value), h: 18 * K, s: nf(l.value), c: l.color, ink: inkOn(l.color) }))], seen = [];
+      ...own.map((l) => ({ y: yOf(l.value), h: 18 * K, s: nf(l.value), c: l.color, ink: inkOn(l.color) }))], seen = [];
     for (const c of chips.filter((c) => c.y >= 0 && c.y <= b.bottom)) if (seen.every((q) => Math.abs(q.y - c.y) >= (q.h + c.h) / 2)) seen.push(c);
     for (const c of seen) { g.fillStyle = c.c; g.fillRect(b.right + 1, c.y - c.h / 2, AXW - 2, c.h); g.fillStyle = c.ink; g.textAlign = "left"; g.font = `500 ${11.5 * K}px ${SANS}`; g.fillText(c.s, b.right + 5, c.sub ? c.y - 6 * K : c.y + 0.5); if (c.sub) { g.font = `500 ${10 * K}px ${SANS}`; g.fillText(c.sub, b.right + 5, c.y + 7 * K); } }
     cross(g, b);
-    hover(heatOn && intraday() ? hd : null, expoOn, b);
+    hover(heatOn && intraday() ? hd : null, expoOn, eodOn, b);
     head();
     fill();
     wall.forEach((w) => w.paint?.());
@@ -325,24 +327,33 @@ export function charts(app) {
     return f ? [f[0], f[0] + 23400] : null;
   }
   // Rê chuột lên một ô lưới: strike, giá trị greek của ô, giờ cột và O/C của nến dưới con trỏ, như tooltip của mẫu.
-  // Exposure: con trỏ ở đâu ngang một strike thì đọc strike đó, như mẫu. Cả hai cùng bật thì ô lưới được đọc trước, trừ khi con trỏ ở trong cột Exposure (mẫu chưa cho thấy lúc cả hai cùng bật).
-  function hover(d, expoOn, b) {
-    const on = mouse && !drag && mouse[0] < b.right && mouse[1] < b.bottom, col = expoOn && on && mouse[0] >= b.right - (+st.set.expo.width || EXPO.width);
-    const c = on && d && !col ? cellAt(d, timeAt(mouse[0]), priceAt(mouse[1]), yOf) : null, r = on && expoOn && !c ? rowAt(D.expo, yOf, mouse[1]) : null;
-    if (!c && !r) return void (tip.hidden = true);
-    if (c) cellTip(d, c); else { const money = (q) => cash(q, { plus: true, usd: D.expo.unit === "usd" }); tip.replaceChildren(`$${strike(r.strike)} net ${money(r.call + r.put)} | `, h("span", { class: "c", text: `Net Call ${money(r.call)}` }), " | ", h("span", { class: "p", text: `Net Put ${money(r.put)}` })); }
+  // Exposure: con trỏ ở đâu ngang một strike thì đọc strike đó, ba dòng. EOD levels: các mức cách con trỏ không quá 6 px (mẫu gộp 640,95 với 640, tức ít nhất 5,8 px;
+  // 6 là tự chọn). Từ hai nhóm trở lên thì mỗi nhóm có tên, như mẫu.
+  function hover(d, expoOn, eodOn, b) {
+    const on = mouse && !drag && mouse[0] < b.right && mouse[1] < b.bottom;
+    const c = on && d ? cellAt(d, timeAt(mouse[0]), priceAt(mouse[1]), yOf) : null, r = on && expoOn ? rowAt(D.expo, yOf, mouse[1]) : null;
+    const lv = on && eodOn ? eodLevels(D.eod, st.set.eod).filter((l) => { const yy = yOf(l.price); return yy != null && Math.abs(yy - mouse[1]) <= 6; }) : [];
+    const money = (q) => cash(q, { plus: true, usd: D.expo.unit === "usd" }), line = (cls, ...kids) => h("div", { class: cls }, ...kids);
+    const groups = [["HEAT TRACKER", c ? cellTip(d, c, line) : []],
+      ["EOD LEVELS", lv.map((l) => line("", h("span", { text: l.name }), h("span", { style: `color:${l.color}`, text: `$${strike(l.price)}` })))],
+      ["EXPOSURE", r ? [line("k", `$${strike(r.strike)}  net ${money(r.call + r.put)}`), line("v", h("span", { class: "c", text: `Net Call ${money(r.call)}` })), line("v", h("span", { class: "p", text: `Net Put ${money(r.put)}` }))] : []]].filter((q) => q[1].length);
+    if (!groups.length) return void (tip.hidden = true);
+    tip.replaceChildren(...groups.flatMap(([name, lines]) => (groups.length > 1 ? [line("nm", name), ...lines] : lines)));
     tip.hidden = false;
     const w = tip.offsetWidth, hh = tip.offsetHeight;
-    tip.style.left = `${Math.max(4, Math.min(mouse[0] + 14, b.right - w - 4))}px`;
-    tip.style.top = `${mouse[1] + 18 + hh > b.bottom ? mouse[1] - hh - 10 : mouse[1] + 18}px`;
+    // Mẫu lật sang trái khi con trỏ qua 62% bề ngang, lên trên khi qua 60% bề cao (đọc 26/12/2026: đổi trong khoảng 61,3–62,0% và 59,6–60,4%); hết chỗ thì cũng lật.
+    tip.style.left = `${Math.max(4, mouse[0] > b.right * 0.62 || mouse[0] + 14 + w > b.right - 4 ? mouse[0] - w - 14 : mouse[0] + 14)}px`;
+    tip.style.top = `${Math.max(4, mouse[1] > b.bottom * 0.6 || mouse[1] + 12 + hh > b.bottom ? mouse[1] - hh - 10 : mouse[1] + 12)}px`;
   }
-  function cellTip(d, c) {
+  function cellTip(d, c, line) {
     const bar = bars[Math.min(bars.length - 1, Math.max(0, Math.round(ix(mouse[0]))))], gk = st.set.heat.greek;
     // Số của cột lấy từ ảnh lúc cột kết thúc. Phút đó trtrade1 không có ảnh (held_minutes) thì server dùng ảnh trước đó: ghi rõ là ảnh phút nào.
     const end = c.time + d.minutes * 60;
     let used = end;
     while (d.held_minutes?.includes(used)) used -= 60;
-    tip.textContent = `$${strike(c.strike)} | ${gk.toUpperCase()} ${cash(c.value, { usd: d.unit ? d.unit === "usd" : gk !== "chex" })} | ${clock(c.time)} ${tzOf(c.time)} · O ${nf(bar[1])} C ${nf(bar[4])}${used < end ? ` · no ${clock(end)} snapshot, ${clock(used)} used` : ""}`;
+    return [line("k", `$${strike(c.strike)}`),
+      line("", h("span", { text: gk.toUpperCase() }), h("span", { style: `color:${c.value < 0 ? st.set.heat.neg : st.set.heat.pos}`, text: cash(c.value, { plus: true, usd: d.unit ? d.unit === "usd" : gk !== "chex" }) })),
+      line("dim", `${clock(c.time)} ${tzOf(c.time)} · O ${nf(bar[1])} C ${nf(bar[4])}`), ...(used < end ? [line("dim", `no ${clock(end)} snapshot, ${clock(used)} used`)] : [])];
   }
   // Dòng giá như mẫu: "QQQ · 5m  O 676.73  H 677.10 … +0.33 (0.05%)"; phần trăm dương không có dấu cộng.
   function head() {
@@ -355,6 +366,7 @@ export function charts(app) {
   // Mỗi dòng: tên (bấm để ẩn hiện), số tại con trỏ, rồi các nút ẩn hiện, cài đặt, gỡ, thêm.
   const vals = {};
   const n2 = (q) => (q == null ? "–" : nf(q));
+  const dteOf = (e) => (st.day ? Math.round((Date.parse(e.exp) - Date.parse(st.day)) / 864e5) : e.dte); // Replay đếm từ ngày đang xem, kể cả trước 09:31 khi bảng còn là của phiên trước
   // Phần chữ trong dòng trạng thái: chuỗi là nhãn (chữ xám), [số, màu, chú thích] là số (chữ đều nét), tx(...) là câu báo.
   const tx = (t) => ({ t });
   const miss = (name) => [tx(D[name] && !now(name) ? NOSNAP : [LATEST, NOPRIOR].includes(fault[name]) ? fault[name] : fault[name] ? "error: " + fault[name] : "…")]; // đang tải, hoặc lý do nguồn báo
@@ -390,12 +402,12 @@ export function charts(app) {
       if (!drawnOn(S, st.iv)) return [tx("· off on this interval")];
       if (!expoFits()) return [tx(NOSNAP)];
       // Phiên cũ: lần gọi đầu mất chừng 16 giây; lỗi (400) thì báo lỗi và nói đang hiện phiên nào.
-      if (S.session && d.session !== S.session) return [tx(fault.expo ? `error: ${fault.expo} (showing ${d.session || "latest"})` : `loading session ${S.session}…`)];
+      if (S.session && !st.day && d.session !== S.session) return [tx(fault.expo ? `error: ${fault.expo} (showing ${d.session || "latest"})` : `loading session ${S.session}…`)];
       if (fault.expo) return [tx(`error: ${fault.expo}`)];
       // Mẫu: "Exposure peak 680.00", chọn một kỳ thì "Exposure expiry 2026-12-23 · 0DTE peak 660.00"; Metric nào cũng ghi như vậy, không có tên greek (đọc 24/12). Nguồn có mấy trong bao nhiêu kỳ
       // và vì sao flip trống thì nằm ở chú thích của dòng.
-      const M = greekMarks(d), one = d.exp && d.exp !== "all" ? `${d.exp} · ${d.expiries.find((q) => q.exp === d.exp)?.dte ?? "?"}DTE` : null;
-      return [...(S.session ? ["session", [S.session]] : []), ...(one ? ["expiry", [one]] : []), "peak", [n2(d.peak ?? d.levels.gamma_wall), K.pos],
+      const M = chartMarks(d), it = d.expiries.find((q) => q.exp === d.exp), one = d.exp && d.exp !== "all" ? `${d.exp} · ${it ? dteOf(it) : "?"}DTE` : null;
+      return [...(S.session ? ["session", [st.day || S.session]] : []), ...(one ? ["expiry", [one]] : []), "peak", [n2(d.peak ?? d.levels.gamma_wall), peakColor(d, S)],
         ...(S.levels ? ["CR", [strike(M.cr), K.pos], "PS", [strike(M.ps), K.neg], ...(M.flip == null ? [] : ["flip", [n2(M.flip), K.cFlip]]), "wall", [strike(M.wall), K.cWall]] : []), ...(expoEst(d, S.estVol) ? [tx(expoEst(d, S.estVol))] : [])];
     }
     const m = now("snap")?.expected_range;
@@ -461,10 +473,10 @@ export function charts(app) {
   // Mục và thứ tự như menu More của mẫu (đọc 26/12/2026). "Move to" và "No scale" có tên trong menu, còn hình thì chưa ghi được nên chưa dựng.
   const menu = (id) => {
     const at = shown().indexOf(id), top = at === shown().length - 1, S = st.set[id], todo = { disabled: true, sub: "Not built yet: how it draws on the reference chart is not recorded." };
-    return [["Visual order", null, { items: [["Bring to front", () => lift(id, Infinity), { disabled: top }], ["Bring forward", () => lift(id, at + 1), { disabled: top }], ["Send backward", () => lift(id, at - 1), { disabled: !at }], ["Send to back", () => lift(id, 0), { disabled: !at }]] }],
-      ...(S ? [["Visibility on intervals", null, { items: spansFor(st.iv).map(([t, q]) => [t, () => keep(id, { ...S, ...q }), { checked: Object.keys(q).every((k) => S[k] === q[k]) }]) }]] : []),
-      ["Move to", null, { items: [["New pane above", null, todo], ["New pane below", null, todo]] }], ["Pin to scale", null, { items: [["Pinned to price scale", () => {}, { checked: true }], ["No scale (fullscreen)", null, todo]] }],
-      [st.on[id] ? "Hide" : "Show", () => flip(id)], ["Remove", () => remove(id)], ...(S ? [["Settings…", () => settings(id)]] : [])];
+    return [["Visual order", null, { mark: icon.panel, items: [["Bring to front", () => lift(id, Infinity), { disabled: top }], ["Bring forward", () => lift(id, at + 1), { disabled: top }], ["Send backward", () => lift(id, at - 1), { disabled: !at }], ["Send to back", () => lift(id, 0), { disabled: !at }]] }],
+      ...(S ? [["Visibility on intervals", null, { mark: icon.eye, items: spansFor(st.iv).map(([t, q], i) => [t, () => keep(id, { ...S, ...q }), { checked: i === spanOn(S, st.iv) }]) }]] : []),
+      ["Move to", null, { mark: icon.fit, items: [["New pane above", null, todo], ["New pane below", null, todo]] }], ["Pin to scale (now price)", null, { mark: icon.copy, items: [["Pinned to price scale", () => {}, { checked: true }], ["No scale (fullscreen)", null, todo]] }],
+      [st.on[id] ? "Hide" : "Show", () => flip(id), { mark: st.on[id] ? icon.eyeOff : icon.eye, cut: true }], ["Remove", () => remove(id), { mark: icon.trash }], ...(S ? [["Settings…", () => settings(id), { mark: icon.gear, cut: true }]] : [])];
   };
   // Thứ tự lớp chỉ tính các lớp đang có trên chart, gồm cả nến.
   const shown = () => st.order.filter((k) => k === "bars" || st.list.includes(k));
@@ -479,9 +491,9 @@ export function charts(app) {
   const remove = (id, back = true) => { st.list = st.list.filter((x) => x !== id); st.on[id] = false; const o = st.order.filter((k) => k !== id); o.splice(o.indexOf(LAYER.slice(0, LAYER.indexOf(id)).reverse().find((k) => o.includes(k))) + 1, 0, id); st.order = o; if (st.set[id]) keep(id, defaultsOf(id)); else { legend(); ask(); } if (back) refocus("fold"); };
   function settings(id, tab = "Inputs") {
     closeMenus();
-    const exp = D.expo?.ticker === app.ticker ? D.expo.expiries.map((e) => [e.exp, `${e.exp} · ${e.dte}DTE`]) : [];
-    // Đổi greek của Heat Tracker và Exposure thì mẫu chỉ đổi hình sau Ok (đọc 26/12/2026); mọi mục khác đổi ngay. EOD levels chưa đọc nên vẫn đổi ngay.
-    const hold = id !== "eod" && st.set[id].greek;
+    const exp = D.expo?.ticker === app.ticker ? D.expo.expiries.filter((e) => !st.day || e.exp >= st.day).map((e) => [e.exp, `${e.exp} · ${dteOf(e)}DTE`]) : [];
+    // Đổi greek của Heat Tracker thì mẫu chỉ đổi hình sau Ok; Metric của Exposure đổi ngay, Cancel trả về (đọc 26/12/2026). EOD levels chưa đọc nên vẫn đổi ngay.
+    const hold = id === "heat" && st.set[id].greek;
     openSettings(desk, id, st.set[id], { iv: st.iv, expiries: exp }, { tab, onChange: (S) => use(id, hold ? { ...S, greek: hold } : S), onClose: (S) => { use(id, { ...S }); st.saved[id] = { ...S }; fill(); refocus(`${id}-gear`) || canvas.focus({ preventScroll: true }); } });
   }
 
@@ -734,8 +746,8 @@ export function charts(app) {
       const shift = zone.getBoundingClientRect().top - fill.getBoundingClientRect().top, below = -shift > zone.clientHeight * 0.6;
       // Màn hẹp: khung nằm dưới chart nên không còn ngang hàng, chia lại cùng khoảng giá theo chiều cao khung
       const y = below ? (p) => frac(p) * hh : (p) => yOf(p) + shift, ax = w * 0.35, lane = 36 * K, len = ax - lane, L = d.levels;
-      const net = d.rows.map((r) => [r[0], r[1] + r[2]]), max = Math.max(1, ...net.map((r) => Math.abs(r[1]))), gap = Math.abs(y(net[1]?.[0] ?? 1) - y(net[0]?.[0] ?? 0)), tall = Math.min(18, gap * 0.6), skip = Math.max(1, Math.ceil((12 * K) / gap));
-      read.replaceChildren("peak ", h("span", { class: "c", text: nf(d.peak ?? L.gamma_wall) }), d.estimated ? " · est. volume" : "", h("em", { text: stamp(d) + oiOf(d), title: d.source_note || null }));
+      const net = nearRows(d).map((r) => [r[0], r[1] + r[2]]), max = Math.max(1, ...net.map((r) => Math.abs(r[1]))), gap = Math.abs(y(net[1]?.[0] ?? 1) - y(net[0]?.[0] ?? 0)), tall = Math.min(18, gap * 0.6), skip = Math.max(1, Math.ceil((12 * K) / gap));
+      read.replaceChildren("peak ", h("span", { style: `color:${peakColor(d, COLORS) || COLORS.pos}`, text: nf(d.peak ?? L.gamma_wall) }), d.estimated ? " · est. volume" : "", h("em", { text: stamp(d) + oiOf(d), title: d.source_note || null }));
       const ys = y(spot), line = (x0, x1, yy, col, dash, lw = 1) => { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.moveTo(x0, yy); g.lineTo(x1, yy); g.stroke(); g.setLineDash([]); };
       g.fillStyle = "rgba(232,236,244,.07)"; g.fillRect(0, ys - Math.min(20, gap * 0.36), w, Math.min(40, gap * 0.72));
       g.strokeStyle = "rgba(232,236,244,.3)"; g.setLineDash([1, 3]); g.beginPath(); g.moveTo(ax, 0); g.lineTo(ax, hh); g.stroke(); g.setLineDash([]);

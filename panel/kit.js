@@ -158,11 +158,11 @@ export function actions(label, items, { cls = "act", html = icon.more, key } = {
     e.stopPropagation();
     if (list) return closeMenus();
     closeMenus();
-    // Mục: [chữ, hàm, { sub: dòng mô tả, checked: true/false, disabled, items: các mục con }]. Mục có items thì mở danh sách con ngay trong menu, dòng đầu quay lại.
+    // Mục: [chữ, hàm, { sub: dòng mô tả, checked: true/false, disabled, items: các mục con, mark: biểu tượng, cut: kẻ vạch ngăn phía trên }]. Mục có items thì mở danh sách con ngay trong menu, dòng đầu quay lại.
     const row = ([t, fn, o = {}]) => h("button", {
-      type: "button", role: o.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": o.checked == null ? null : String(o.checked), "aria-disabled": o.disabled ? "true" : null, "aria-haspopup": o.items ? "menu" : null, class: o.items ? "sub" : o.sub ? "two" : null,
+      type: "button", role: o.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": o.checked == null ? null : String(o.checked), "aria-disabled": o.disabled ? "true" : null, "aria-haspopup": o.items ? "menu" : null, class: [o.items ? "sub" : o.sub ? "two" : "", o.mark ? "mk" : "", o.cut ? "cut" : ""].filter(Boolean).join(" ") || null,
       onclick: (ev) => { ev.stopPropagation(); if (o.disabled) return; if (o.items) return into(t, o.items); closeMenus(); btn.focus(); fn(); },
-    }, h("span", { text: t }), o.sub ? h("small", { text: o.sub }) : null);
+    }, o.mark ? h("i", { html: o.mark, "aria-hidden": "true" }) : null, h("span", { text: t }), o.sub ? h("small", { text: o.sub }) : null);
     const into = (t, rows) => {
       list.replaceChildren(h("button", { type: "button", role: "menuitem", class: "up", "aria-label": `Back, ${t}`, onclick: (ev) => { ev.stopPropagation(); list.replaceChildren(...items().map(row)); [...list.children].find((b) => b.textContent === t)?.focus(); } }, h("span", { text: t })), ...rows.map(row));
       fit(list); list.children[1]?.focus();

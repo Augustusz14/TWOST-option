@@ -33,9 +33,22 @@
 - [x] T015 25 mục bằng trình duyệt thật
 - [x] T016 Dựng lại trang GitHub và đẩy lên (người dùng cho phép 26/12): bản `89d0a79`; thử trước trên máy đúng cảnh trong ảnh (1m, 24/12, 09:30 và 10:00) không còn lỗi, rồi so 20/20 file trên link trùng với bản đã thử
 
+## Phase 6: Công thức Exposure mới (tối 26/12/2026)
+
+- [x] T017 [US2] Giải ngược bốn greek từng hợp đồng của mẫu: lãi suất 4,5%, thời gian từ 16:00 phiên trước tới 17:00 ngày đáo hạn, mỗi strike một IV
+- [x] T018 [US2] `server/model.py`; `at_open` dùng OI, IV cuối phiên trước và giá mở cửa; kiểm thử bằng số
+- [x] T019 [US2] Phần kỳ xa của All, tới 120 ngày: `far_whole` trong server/gex.py, `near_part` trong server/model.py
+- [x] T020 [US2] Ô Session trong Replay chỉ đổi OI và IV, giá giữ nguyên (đã sửa trong mã)
+- [x] T021 [US2] Chấm lại 12 phiên, bốn greek: GEX 94,3%, DEX 91,8%, CHEX 90,3%, VEX 89,2% (plan.md)
+- [x] T022 Chấm lại Heat Tracker: không đổi số nào
+- [x] T023 Hộp cài đặt, tooltip, menu ba chấm và hình vẽ của Exposure: thử lại trên trang ở Replay 17/12 11:00, khung 1m
+- [ ] T024 Dựng lại trang GitHub với công thức mới (hỏi người dùng trước khi đẩy)
+
 ## Còn lại, chưa làm được
 
 - Nến ngoài giờ và ngày trước 08/12/2026: trtrade1 không có.
-- Exposure All và 0DTE trong Replay mới khớp 68% và 67%. Chỗ lệch nhiều nhất của All là Put Support, nằm ở các kỳ xa nguồn chỉ trả số gộp.
+- VEX trong Replay mới khớp 89,2%, thấp nhất ở wall và ở All.
+- All của GEX mới 41/48 (85%): ba phiên 09, 10, 11/12 thiếu phần kỳ xa vì nguồn đã bỏ phiên trước, không lấy lại được.
+- Bảng trước 09:31 khớp 75,7%, công thức mới chỉ lên 77,5% nên giữ cách cũ.
 - SPY: chưa có bảng Replay mẫu để so.
 - Cột Heat Tracker của kỳ sau 0DTE ở phiên cũ dùng IV và OI cuối phiên đó (xem Assumptions của spec).

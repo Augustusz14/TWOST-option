@@ -32,12 +32,18 @@ export const spansFor = (iv) => [["Current interval and above", { from: iv, to: 
 // Mẫu ghi khung bằng mã của chart: "1", "5", "60", "240", "D", "M" (đã thấy 1, 5, 60, 240, D, M); ô From/To vẫn ghi 1h, 4h.
 // 2h, 3h (120, 180), W chưa thấy, theo cùng cách ghi.
 const CODE = { "1m": "1", "2m": "2", "3m": "3", "5m": "5", "10m": "10", "15m": "15", "30m": "30", "45m": "45", "1h": "60", "2h": "120", "3h": "180", "4h": "240", D: "D", W: "W", M: "M" };
+// Nút nhanh nào đang đúng: mẫu chỉ sáng một nút. Ở 1m, bấm below hay only đều sáng only; chọn tay từ 1m tới M thì sáng above (đọc 26/12/2026).
+export function spanOn(S, iv) {
+  if (S.every !== false && S.from === SPANS[0] && S.to === SPANS.at(-1)) return 3;
+  const at = spansFor(iv);
+  return [2, 0, 1].find((i) => at[i][1].from === S.from && at[i][1].to === S.to) ?? -1;
+}
 function visibility(S, iv) {
-  const all = S.every !== false && S.from === SPANS[0] && S.to === SPANS.at(-1);
+  const on = spanOn(S, iv), all = on === 3;
   const state = all ? "Currently drawn on every interval." : `Currently drawn on ${CODE[S.from]} to ${CODE[S.to]}.`;
   return [
-    { rows: [["select", "from", "From", SPANS.map((x) => [x, x])], ["select", "to", "To", SPANS.map((x) => [x, x])]] },
-    { quick: spansFor(iv), state },
+    { head: "Intervals", rows: [["select", "from", "From", SPANS.map((x) => [x, x])], ["select", "to", "To", SPANS.map((x) => [x, x])]] },
+    { head: "Or, relative to what is on screen", quick: spansFor(iv).map(([t, v], i) => [t, v, i === on]), state },
   ];
 }
 const palette = [["select", "colours", "Colours", [...Object.entries(THEMES).map(([k, t]) => [k, t[0]]), ["custom", "Custom colour"]]], ["color", "pos", "Positive"], ["color", "neg", "Negative"]];
@@ -68,11 +74,12 @@ const FORMS = {
   expo: {
     title: "Exposure",
     tabs: (S, x) => ({
-      Inputs: [{ rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 320, 10]] },
+      // Width như mẫu: gõ số ngoài 40–320 vẫn nhận và giữ sau Ok, drawExposure tự dừng ở 40 px và 40% bề ngang khung (đọc 26/12/2026).
+      Inputs: [{ head: "Data", rows: [["select", "greek", "Metric", METRICS], ["date", "session", "Session (blank = latest)"], ["select", "exp", "Expiry", [["all", "All expiries"], ...x.expiries]], ["number", "width", "Width (px)", 40, 320, 10, "free"]] },
         // Mẫu không có mục này; tắt thì vẽ như cũ: thanh và vạch flip.
         { head: "Show", cols: 1, toggles: [["levels", "Levels: CR, PS, flip, wall"]] },
         { head: "Estimate", cols: 1, toggles: [["estVol", "Ước lượng khối lượng (chỉ QQQ)"]], state: "Số ước lượng, chưa đạt 95%. Chỉ GEX của 0DTE và All, lúc phiên mở. Khớp Quantdecay ở 16 lượt ngày 23 và 24/12, thứ tự CR, PS, flip, wall: All 15, 15, 11, 15; 0DTE 6, 4, 10, 6. Tắt nút: 15, 15, 6, 15 và 4, 1, 4, 4. Flip của All chỉ hơn ở ngày 23/12, ngày 24/12 kém đi." }],
-      Style: [{ head: "Colours", pairs: [[["pos", "Positive"], ["neg", "Negative"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
+      Style: [{ head: "Colours", solo: true, pairs: [[["pos", "Positive"], ["neg", "Negative"]], [["cFlip", "Flip"], ["cWall", "Wall"]]] }, output],
       Visibility: visibility(S, x.iv),
     }),
   },
@@ -93,9 +100,7 @@ export function change(id, S, k, v) {
   if (k === "colours" && THEMES[v]) { [, n.pos, n.neg, n.cFlip] = THEMES[v]; n.cCall = n.pos; n.cPut = n.neg; } // mẫu đổi luôn màu wall và flip
   // Mẫu (đọc 26/12/2026): Call walls theo Positive, Put walls theo Negative, trừ khi đã chỉnh riêng; đổi hai màu này thì Colours sang Custom colour.
   if ((k === "pos" || k === "neg") && "colours" in S) { const w = k === "pos" ? "cCall" : "cPut"; n.colours = "custom"; if (S[w] === S[k]) n[w] = v; }
-  if (k === "from" || k === "to") n.every = false;
-  if (k === "from" && SPANS.indexOf(n.to) < SPANS.indexOf(v)) n.to = v;
-  if (k === "to" && SPANS.indexOf(n.from) > SPANS.indexOf(v)) n.from = v;
+  if (k === "from" || k === "to") n.every = false; // From lớn hơn To thì giữ nguyên và không vẽ ở khung nào, như mẫu (đọc 26/12/2026)
   return n;
 }
 
@@ -128,7 +133,8 @@ export function openSettings(host, id, value, x, { onChange, onClose, tab = "Inp
     // Ngày phiên: ô ngày của trình duyệt như mẫu, trống là phiên mới nhất, không quá hôm nay theo giờ New York. Đang gõ dở năm (0002, 0020) thì chưa nhận.
     if (kind === "date") { const max = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }); return h("div", { class: "line" }, h("span", { text: label }), h("input", { type: "date", class: "opt", max, value: S[k], "data-k": k, "aria-label": label,
       onchange: (e) => { const v = e.target.value, ok = v === "" || (v >= "2000-01-01" && v <= max); e.target.setAttribute("aria-invalid", String(!ok)); if (ok && v !== S[k]) set(k, v, false); } })); }
-    // Số: áp dụng ngay khi gõ trong khoảng; rời ô với số ngoài khoảng thì kẹp vào khoảng.
+    // Số: áp dụng ngay khi gõ trong khoảng; rời ô với số ngoài khoảng thì kẹp vào khoảng. "free" (Width của Exposure): nhận mọi số, để trống là 0.
+    if (kind === "number" && fmt === "free") return h("div", { class: "line" }, h("span", { text: label }), h("input", { type: "number", class: "opt", min: a, max: b, step: c, value: S[k], "data-k": k, "aria-label": label, oninput: (e) => set(k, +e.target.value, false), onchange: (e) => { e.target.value = S[k]; } }));
     if (kind === "number") return h("div", { class: "line" }, h("span", { text: label }), h("input", { type: "number", class: "opt", min: a, max: b, step: c, value: S[k], "data-k": k, "aria-label": label,
       oninput: (e) => { const v = +e.target.value; if (e.target.value !== "" && v >= a && v <= b) set(k, v, false); },
       onchange: (e) => { const v = e.target.value === "" ? S[k] : Math.min(b, Math.max(a, Math.round(+e.target.value / c) * c)); e.target.value = v; if (v !== S[k]) set(k, v, false); } }));
@@ -140,8 +146,9 @@ export function openSettings(host, id, value, x, { onChange, onClose, tab = "Inp
   const section = (q) => h("section", {}, q.head ? h("header", {}, h("h3", { text: q.head }), q.all ? h("div", {}, ...[["All", true], ["None", false]].map(([t, on]) => h("button", { type: "button", class: "mini", "data-k": q.head + t, text: t, onclick: () => apply({ ...S, ...Object.fromEntries(q.toggles.map(([k]) => [k, on])) }) }))) : null) : null,
     ...(q.rows || []).map(row),
     q.toggles ? h("div", { class: "togs", style: `--n:${q.cols}` }, q.toggles.map(([k, label]) => h("label", { title: label }, h("input", { type: "checkbox", checked: S[k], "data-k": k, onchange: (e) => set(k, e.target.checked, false) }), h("span", { text: label })))) : null,
-    ...(q.pairs || []).map((p) => h("div", { class: "pair" }, ...p.map(([k, label]) => h("label", {}, swatch(k, label), h("span", { text: label }))), undo(p.map((c) => c[0]), `Undo ${p.map((c) => c[1]).join(" and ")}`))),
-    q.quick ? h("div", { class: "quick" }, q.quick.map(([t, v]) => h("button", { type: "button", class: "line-btn", "data-k": t, text: t, onclick: () => apply({ ...S, ...v }) }))) : null,
+    // solo (Exposure): mỗi màu một nút hoàn tác, như mẫu; hai indicator kia chung một nút cho cả hàng.
+    ...(q.pairs || []).map((p) => q.solo ? h("div", { class: "pair", style: "grid-template-columns:1fr 24px 1fr 24px" }, ...p.flatMap(([k, label]) => { const u = undo([k], `Undo ${label}`) || h("span"); u.style.gridColumn = "auto"; return [h("label", {}, swatch(k, label), h("span", { text: label })), u]; })) : h("div", { class: "pair" }, ...p.map(([k, label]) => h("label", {}, swatch(k, label), h("span", { text: label }))), undo(p.map((c) => c[0]), `Undo ${p.map((c) => c[1]).join(" and ")}`))),
+    q.quick ? h("div", { class: "quick" }, q.quick.map(([t, v, on]) => h("button", { type: "button", class: "line-btn", "data-k": t, "aria-pressed": String(on), text: t, onclick: () => apply({ ...S, ...v }) }))) : null,
     q.state ? h("p", { role: "status", text: q.state }) : null);
 
   function draw() {
@@ -160,16 +167,16 @@ export function openSettings(host, id, value, x, { onChange, onClose, tab = "Inp
   const tpl = h("div", { class: "tpl", hidden: true }), open = h("button", { type: "button", class: "ghost", "aria-expanded": "false", html: icon.down, onclick: () => show(tpl.hidden) });
   open.prepend("Templates");
   const show = (on) => { tpl.hidden = !on; open.setAttribute("aria-expanded", String(on)); if (on) { list(); tpl.querySelector("button").focus(); } };
-  function list() {
+  function list(said = "") {
     const got = read(id + ":templates"), name = h("input", { type: "text", maxlength: 40, placeholder: "Save these settings as…", "aria-label": "Save these settings as" });
-    const save = () => { const t = name.value.trim(); if (!t) return name.focus(); write(id + ":templates", { ...got, [t]: S }); list(); tpl.querySelector("input").focus(); };
+    const save = () => { const t = name.value.trim(); if (!t) return name.focus(); write(id + ":templates", { ...got, [t]: S }); list(`"${t}" saved`); tpl.querySelector("input").focus(); };
     name.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } };
     // Thứ tự và chữ như mẫu (đọc 26/12/2026). Mẫu chưa thử "Save as default": ở đây nó là bộ dùng khi gỡ rồi thêm lại indicator; Reset settings luôn về bộ gốc.
     const one = (text, onclick) => h("div", { class: "one" }, h("button", { type: "button", text, onclick }));
-    tpl.replaceChildren(one("Reset settings", () => { show(false); apply({ ...BASE[id] }); open.focus(); }), one("Save as default", (e) => { write(id + ":default", S); e.target.textContent = "Saved as default"; }),
+    tpl.replaceChildren(one("Reset settings", () => { show(false); apply({ ...BASE[id] }); open.focus(); }), one("Save as default", () => { write(id + ":default", S); list("Saved as the default for new ones"); tpl.querySelectorAll("button")[1].focus(); }),
       h("p", { class: "cap", text: "Templates · yours" }), ...(Object.keys(got).length ? [] : [h("p", { class: "none", text: "None saved yet — name the settings on screen below." })]),
-      ...Object.keys(got).map((t) => h("div", { class: "one" }, h("button", { type: "button", text: t, onclick: () => { show(false); apply(clean(id, got[t])); open.focus(); } }), h("button", { type: "button", "aria-label": `Delete template ${t}`, text: "×", onclick: () => { const { [t]: _, ...rest } = got; write(id + ":templates", rest); list(); tpl.querySelector("input").focus(); } }))),
-      h("div", { class: "new" }, name, h("button", { type: "button", class: "ghost", text: "Save", onclick: save })));
+      ...Object.keys(got).map((t) => h("div", { class: "one" }, h("button", { type: "button", text: t, onclick: () => { apply(clean(id, got[t])); list(`"${t}" applied here`); [...tpl.querySelectorAll("button")].find((q) => q.textContent === t)?.focus(); } }), h("button", { type: "button", "aria-label": `Delete template ${t}`, text: "×", onclick: () => { const { [t]: _, ...rest } = got; write(id + ":templates", rest); list(); tpl.querySelector("input").focus(); } }))),
+      h("div", { class: "new" }, name, h("button", { type: "button", class: "ghost", text: "Save", onclick: save })), h("p", { class: "none", role: "status", hidden: !said, text: said }));
   }
   tpl.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); show(false); open.focus(); } };
 

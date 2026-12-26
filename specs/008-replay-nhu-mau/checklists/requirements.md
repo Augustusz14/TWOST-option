@@ -32,4 +32,5 @@
 ## Notes
 
 - Spec nhắc OI, IV, 0DTE vì đó là đại lượng người dùng đọc trên chart, không phải chi tiết cài đặt.
-- FR-003 lấy từ mẫu đã đo (bảng 09:31, 10 phiên), không phải lựa chọn riêng của tool.
+- FR-003 lấy từ mẫu đã đo (bảng 09:31, 12 phiên 09 tới 24/12/2026), không phải lựa chọn riêng của tool.
+- FR-003, FR-004 sửa và FR-011 thêm tối 26/12/2026: IV là của cuối phiên trước, không phải đầu phiên đang xem; ô Session chỉ đổi OI và IV.

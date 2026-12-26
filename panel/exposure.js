@@ -1,7 +1,7 @@
 // Trang Exposure: thanh theo strike, Key Levels, bảng IV Rank và hai mặt 3D.
 import { C, h, s, nf, pct, rankText, because, scope, strike, short, cash, day, dte, icon, pick, seg, svg, text, seg2 } from "./kit.js";
 import { surface } from "./surface3d.js";
-import { greekMarks, expoEst } from "./indicators/exposure.js";
+import { greekMarks, expoEst, nearRows } from "./indicators/exposure.js";
 
 const GREEKS = [["gex", "GEX"], ["dex", "DEX"], ["vex", "VEX"], ["chex", "CHEX"]];
 const UNIT = { gex: "USD per 1% move", dex: "USD delta", vex: "USD per vol point", chex: "delta per day, written with $ like the reference" };
@@ -12,7 +12,7 @@ const ramp = (id, col, left) => s("linearGradient", { id, x1: left ? 1 : 0, x2: 
 
 // Thanh ngang theo strike. Trả svg; box là phần tử chứa để đặt tooltip.
 export function bars(box, d) {
-  const id = "ex" + ++uid, rows = d.rows.slice().reverse(), n = rows.length, usd = d.unit === "usd", money = (v) => cash(v, { plus: true, usd });
+  const id = "ex" + ++uid, rows = nearRows(d).reverse(), n = rows.length, usd = d.unit === "usd", money = (v) => cash(v, { plus: true, usd });
   const H = 743, pitch = Math.min(PITCH, 727 / n), y = (i) => TOP + pitch * (i + 0.5), bh = pitch * 0.653;
   const yOf = (k) => { const i = rows.findIndex((r) => r[0] <= k); if (i < 0) return null; if (i === 0) return rows[0][0] === k ? y(0) : null; const a = rows[i - 1][0], b = rows[i][0]; return y(i - 1) + ((a - k) / (a - b)) * pitch; };
   const net = rows.map((r) => r[1] + r[2]), max = Math.max(1, ...net.map(Math.abs)), len = (v) => (Math.abs(v) / max) * LEN;

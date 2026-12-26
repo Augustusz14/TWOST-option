@@ -65,14 +65,14 @@ thật của trình duyệt; mỗi mục so ảnh chart từng điểm ảnh tr�
 
 | # | Mục | Mẫu | Chuột | Phím | Ghi chú |
 |---|---|---|---|---|---|
-| 26 | Labels on price scale | đã thấy | đạt 26/12 | đạt 26/12 | tắt thì nhãn mức trên trục mất ngay, Cancel hiện lại, như mẫu. Ô chồng nhau thì giữ theo thứ tự giá, CR, flip, PS, như mẫu 26/12. Mức trùng giá với Exposure hay EOD levels thì ô của indicator kia hiện thế chỗ |
+| 26 | Labels on price scale | đã thấy | đạt 26/12 | đạt 26/12 | tắt thì nhãn mức trên trục mất ngay, Cancel hiện lại, như mẫu. Ô chồng nhau thì giữ ô có giá cao hơn, như mẫu 26/12. Mức trùng giá với Exposure hay EOD levels thì ô của indicator kia hiện thế chỗ |
 | 27 | Values in status line | đã thấy | đạt 26/12 | đạt 26/12 | tắt thì chú giải chỉ còn "Heat Tracker" ngay lập tức, như mẫu |
 
 ## Visibility
 
 | # | Mục | Mẫu | Chuột | Phím | Ghi chú |
 |---|---|---|---|---|---|
-| 28 | From / To | đã đọc mục | đạt 26/12 | đạt 26/12 | From = M thì dòng chú giải ghi "off on this interval". To nhỏ hơn From thì From theo To |
+| 28 | From / To | đã đọc mục | đạt 26/12 | đạt 26/12 | From = M thì dòng chú giải ghi "off on this interval". From lớn hơn To thì giữ nguyên cả hai và không vẽ ở khung nào, như mẫu (đọc 26/12) |
 | 29 | Current interval and above | đã thấy | đạt 26/12 | đạt 26/12 | "Currently drawn on 5 to M.", như mẫu |
 | 30 | Current interval and below | đã thấy | đạt 26/12 | đạt 26/12 | "Currently drawn on 1 to 5.", như mẫu |
 | 31 | Current interval only | đã thấy | đạt 26/12 | đạt 26/12 | "Currently drawn on 5 to 5.", như mẫu |
@@ -87,7 +87,7 @@ thật của trình duyệt; mỗi mục so ảnh chart từng điểm ảnh tr�
 | 35 | Cancel trả về cũ | đã thấy | đạt 26/12 | đạt 26/12 | Greek, Type, bộ màu, Intensity, Strength, Visibility đều về cũ |
 | 36 | Esc trả về cũ | đã thấy 26/12 | không áp dụng | đạt 26/12 | Esc trong danh sách chỉ đóng danh sách; Esc lần nữa đóng hộp |
 | 37 | Nút đóng | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | × giữ thay đổi như Ok, như mẫu (sửa 26/12, trước đó bỏ như Cancel); focus về bánh răng |
-| 38 | Templates: lưu, áp dụng, xoá | đã thấy danh sách | đạt 26/12 | đạt 26/12 | Reset settings, Save as default, danh sách, ô "Save these settings as…" như mẫu; Reset settings về mặc định, hộp vẫn mở, Cancel huỷ được. Mẫu chưa thử lưu, áp dụng và Save as default: ở tool, Save as default là bộ dùng khi thêm lại indicator |
+| 38 | Templates: lưu, áp dụng, xoá | đã thấy danh sách | đạt 26/12 | đạt 26/12 | Reset settings, Save as default, danh sách, ô "Save these settings as…" như mẫu; Reset settings về mặc định, hộp vẫn mở, Cancel huỷ được. Lưu, áp dụng và Save as default có dòng báo, áp dụng xong menu vẫn mở, như mẫu (đọc 26/12). Còn khác: mẫu có thêm nút "All charts" |
 
 ## Dòng chú giải
 
@@ -103,10 +103,10 @@ thật của trình duyệt; mỗi mục so ảnh chart từng điểm ảnh tr�
 
 | # | Mục | Mẫu | Chuột | Phím | Ghi chú |
 |---|---|---|---|---|---|
-| 44 | Thanh đúng strike khi kéo, zoom | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | thanh cao tối đa 18 px, như mẫu. QQQ, SPY |
-| 45 | Greek | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | chỉ đổi sau Ok, như mẫu |
-| 46 | Kỳ hạn | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | gọi exp=2026-12-23; Esc trả về All expiries |
-| 47 | Hộp cài đặt | đã đọc mục | đạt 26/12 | đạt 26/12 | Metric Gamma/Delta/Charm/Vanna; Session gõ sai thì viền đỏ; Expiry "2026-12-22 · 1DTE"; Width 300 đổi ngay, 9000 kẹp về 320; Esc trả về cũ. Session 2026-12-17 + Enter: chú giải ghi "session 2026-12-17 … peak 670 flip –", rê lên "–" hiện lý do (flip_note); Esc về phiên mới nhất. Mẫu 26/12: mọi flip đọc được cách SPOT không quá 0,65%, 17/12 chỗ đổi dấu cách 2,5% thì ghi "—"; tool để trống khi cách quá 1,5%, khoảng ở giữa chưa có số để so. Từng mục ở bảng "Hộp Exposure" bên dưới |
+| 44 | Thanh đúng strike khi kéo, zoom | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | thanh cao tối đa 18 px, như mẫu. QQQ, SPY. Đã sửa trong mã 26/12: thanh cao bằng bước strike trừ 5, từ 2 tới 18 px; dài theo thanh lớn nhất đang thấy; có thanh ở mọi strike cách giá tới 20% |
+| 45 | Greek | đã thấy 26/12 | đã sửa trong mã | đã sửa trong mã | mẫu đổi hình ngay khi chọn, Cancel trả về. Ghi chú cũ "chỉ đổi sau Ok" là sai |
+| 46 | Kỳ hạn | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | gọi exp=2026-12-23; Esc trả về All expiries. Đã sửa trong mã: trong Replay, DTE đếm từ ngày đang xem, kể cả trước 09:31 |
+| 47 | Hộp cài đặt | đã đọc mục | đạt 26/12 | đạt 26/12 | Metric Gamma/Delta/Charm/Vanna; Session gõ sai thì viền đỏ; Expiry "2026-12-22 · 1DTE"; Width 300 đổi ngay; Esc trả về cũ. Session 2026-12-17 + Enter, ngoài Replay: chú giải ghi "session 2026-12-17 … peak 670 flip –", rê lên "–" hiện lý do (flip_note); Esc về phiên mới nhất. Mẫu 26/12: mọi flip đọc được cách SPOT không quá 0,65%, 17/12 chỗ đổi dấu cách 2,5% thì ghi "—"; tool để trống khi cách quá 0,684%. Từng mục ở bảng "Hộp Exposure" bên dưới |
 
 ## Chart
 
@@ -219,17 +219,28 @@ Trên cả 13 phiên (`docs/nghiem-thu-charts.md`): CR 76, PS 77, flip 77% số 
 
 | Mục | Mẫu | Chuột | Phím | Ghi chú |
 |---|---|---|---|---|
-| Metric: Gamma, Delta, Charm, Vanna | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | chỉ đổi sau Ok, như mẫu; về Gamma đúng hình cũ. Số của mẫu lúc thử: DEX peak 650, CHEX peak 715 flip 679.02, VEX peak 650 CR 700 flip 680.92; tool ngày 24/12: 670; 670 và 680.97; 700, CR 700 và 680.98. Không rõ mẫu đang ở phiên nào nên chưa chấm |
-| Session | đã đọc mục | đạt 26/12 | đạt 26/12 | 23/12: chú giải ghi "session 2026-12-23 peak 680.00"; để trống thì về phiên mới nhất; ngày nguồn không có số thì báo lỗi và nói đang hiện phiên nào |
-| Expiry | đã đọc mục | đạt 26/12 | đạt 26/12 | "expiry 2026-12-29 · 5DTE peak 670.00" |
-| Width (px) | đã đọc mục | đạt 26/12 | đạt 26/12 | đổi ngay khi gõ, ↑ thêm 10, quá 320 thì kẹp về 320 |
+| Metric: Gamma, Delta, Charm, Vanna | đã thấy 26/12 | đã sửa trong mã | đã sửa trong mã | mẫu đổi hình ngay khi chọn, Cancel trả về. Số trong Replay từ 09:31, 12 phiên 09 tới 24/12: GEX 94,3%, DEX 91,8%, CHEX 90,3%, VEX 89,2% (chưa đạt 90%); bảng từng mức ở specs/008-replay-nhu-mau/plan.md |
+| Session | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | ngoài Replay, 23/12: chú giải ghi "session 2026-12-23 peak 680.00"; để trống thì về phiên mới nhất; ngày nguồn không có số thì báo lỗi và nói đang hiện phiên nào. Trong Replay, đã sửa trong mã: chỉ đổi OI và IV sang phiên đó, giá vẫn của ngày đang xem; ngày nghỉ thì lùi về phiên liền trước |
+| Expiry | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | "expiry 2026-12-29 · 5DTE peak 670.00". Còn khác: Replay 17/12 mẫu có 17 kỳ tới 104DTE, tool 10 kỳ tới 22DTE, vì nguồn không trả riêng kỳ xa |
+| Width (px) | đã thấy 26/12 | đã sửa trong mã | đã sửa trong mã | đổi ngay khi gõ, ↑ thêm 10. Nhận cả số ngoài 40–320; hình dừng ở 40 px và ở 40% bề ngang khung; để trống thì vẽ 140. Trước đó kẹp về 320 |
 | Levels: CR, PS, flip, wall | không có ở mẫu | đạt 26/12 | đạt 26/12 | |
 | Ước lượng khối lượng (chỉ QQQ) | không có ở mẫu | đạt 26/12 | đạt 26/12 | thị trường đóng cửa nên chỉ thấy câu "est. volume: market hours only"; **số lúc phiên mở chưa thử lần này** |
-| Màu Positive, Negative, Wall và hoàn tác | đã đọc mục | đạt 26/12 (*) | đạt 26/12 (*) | |
+| Màu Positive, Negative, Wall và hoàn tác | đã thấy 26/12 | đạt 26/12 (*) | đạt 26/12 (*) | đã sửa trong mã: mỗi màu một nút hoàn tác. Còn khác: mẫu có bảng màu riêng |
 | Màu Flip và hoàn tác | đã đọc mục | đạt 26/12 (*) | đạt 26/12 (*) | ô màu và hoàn tác chạy đúng; phiên 24/12 không có flip nên chưa thấy màu trên hình |
 | Labels on price scale, Values in status line | đã đọc mục | đạt 26/12 | đạt 26/12 | |
-| Visibility: From, To, bốn nút nhanh | đã đọc mục | đạt 26/12 | đạt 26/12 | |
-| Ok, Cancel, Esc, ×, Templates | đã thấy Ok | đạt 26/12 | đạt 26/12 | Ok còn sau khi tải lại trang; × giữ như Ok, theo hộp Heat Tracker và EOD levels |
+| Visibility: From, To, bốn nút nhanh | đã thấy 26/12 | đã sửa trong mã | đã sửa trong mã | có tiêu đề hai nhóm; nút nào đang đúng thì sáng; From lớn hơn To thì giữ nguyên và không vẽ ở khung nào |
+| Ok, Cancel, Esc, × | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | Ok còn sau khi tải lại trang; × giữ như Ok |
+| Templates | đã thấy 26/12 | đã sửa trong mã | đã sửa trong mã | lưu, áp dụng và Save as default có dòng báo; áp dụng xong menu vẫn mở. Còn khác: mẫu có thêm nút "All charts" |
+
+Ngoài hộp, đã sửa trong mã 26/12, còn phải thử lại trên trang:
+
+- Thanh CR, PS, wall đậm hơn và có viền; dải và vạch SPOT; trục dọc; độ đậm và thứ tự các vạch mức.
+- Màu số peak ở chú giải theo dấu của strike đó.
+- Ô giá khi bật nhiều indicator: xếp chung theo giá, trùng giá thì indicator đứng trước trong chú giải được giữ.
+- Tooltip ba dòng, dòng đầu đậm, hai dòng sau căn phải; qua 62% bề ngang thì sang trái, qua 60% bề cao thì lên trên. Từ hai nhóm trở lên thì có tên nhóm HEAT TRACKER, EOD LEVELS, EXPOSURE.
+- Charm: CR là strike dương nhất, PS là strike âm nhất trên chart (Replay 17/12 11:00: 640 xanh, 680 cam).
+- Thanh có ở mọi strike cách giá đóng cửa phiên trước tới 20%, bỏ strike lẻ của hợp đồng điều chỉnh cổ tức.
+- Tab Visibility chỉ sáng một nút nhanh. Menu ba chấm có hình, vạch ngăn, "Pin to scale (now price)"; menu con vẫn mở thay chỗ menu chính, mẫu mở sang bên.
 
 ## Hộp EOD levels
 
@@ -269,9 +280,9 @@ Trên cả 13 phiên (`docs/nghiem-thu-charts.md`): CR 76, PS 77, flip 77% số 
 - **Mức của DEX, VEX, CHEX trên Heat Tracker:** cùng quy tắc với GEX. Mới so được CR, PS của CHEX ở một thời điểm, trùng cả hai. Chưa đủ để gọi là khớp.
 - **Menu More:** New pane above, New pane below và No scale (fullscreen) để mờ, chờ ghi được hình trên mẫu.
 - **Bảng chọn màu:** mẫu có bảng riêng 152 ô kèm ô nhập mã hex; tool dùng bảng của hệ điều hành.
-- **Exposure trong Replay:** từ 26/12 làm như mẫu, một bảng đứng yên từ 09:31, dùng OI phiên trước nên không lộ số của tương lai. Kỳ sau 0DTE khớp 91%, All 68%, 0DTE 67% (specs/008-replay-nhu-mau/plan.md).
+- **Exposure trong Replay:** từ 26/12 làm như mẫu, một bảng đứng yên từ 09:31, dùng OI phiên trước nên không lộ số của tương lai. 12 phiên 09–24/12: GEX 94,3%, DEX 91,8%, CHEX 90,3%, VEX 89,2% (specs/008-replay-nhu-mau/plan.md).
 - **Trang Exposure:** trục của mẫu lăn để thu phóng, kéo để dời, có `reset zoom` và nút xoay hai chiều. Tool đứng yên ở 51 strike.
-- **Ô giá trùng nhau giữa ba indicator** (Heat Tracker trước, rồi Exposure, rồi EOD levels) và **tooltip khi cả Heat Tracker lẫn Exposure cùng bật**: tự chọn, mẫu chưa cho thấy.
+- **Ô giá trùng nhau giữa ba indicator**: đã đọc trên mẫu 26/12, indicator đứng trước trong chú giải được giữ. Khoảng 6 px để nhận một mức EOD vào tooltip là tự chọn.
 - **EOD levels, đổi Metric:** tool đổi hình ngay; mẫu chưa đọc.
 - Phần thêm của tool, giữ theo yêu cầu người dùng: Intensity và Strength của Dots, nút ước lượng khối lượng (Heat Tracker bật sẵn từ 26/12, Exposure mặc định tắt), Levels của Exposure (mặc định tắt).
 

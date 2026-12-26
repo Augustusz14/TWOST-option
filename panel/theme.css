@@ -76,7 +76,13 @@ h2{margin:0;font:500 23.2px/26.68px var(--serif);letter-spacing:.07px;color:#f2e
 .list button.two span{display:block;font-weight:500;color:#e8ecf4}
 .list button.two small{display:block;margin-top:2px;font:400 11px/15px var(--sans);color:#7d8494}
 .list button[role=menuitemcheckbox][aria-checked=true] span::after{content:"  ✓";color:var(--call)}
-.list button.sub span::after{content:"›";float:right;margin-left:18px;color:#7d8494}
+.list button.sub,.list button.mk{display:flex;align-items:center;gap:10px}
+.list button.sub span{flex:1}
+.list button.sub::after{content:"›";margin-left:8px;color:#7d8494}
+.list button.mk i{display:grid;flex:none;color:#8b93a5}
+.list button.mk i svg{width:14px;height:14px}
+.list button.cut{position:relative;margin-top:9px}
+.list button.cut::before{content:"";position:absolute;left:4px;right:4px;top:-5px;height:1px;background:rgba(255,255,255,.09)}
 .list button.up{margin-bottom:4px;color:#7d8494}
 .list button.up span::before{content:"‹  "}
 .list button[aria-disabled=true]{opacity:.45;cursor:default}
@@ -148,6 +154,12 @@ table.rank{width:100%;border-collapse:collapse}
 /* Chữ và nút quanh chart to theo --t. Riêng khung chart thì không zoom: toạ độ chuột và canvas tính bằng px thật. */
 .tools,.replay,.rail,.frames,.key,.ohlc,.log,.strip,.frame>header,.frame .read,.frame .note{zoom:var(--t)}
 .canvas .tip{font-size:calc(10px*var(--t));line-height:calc(14px*var(--t))}
+.canvas .tip div{display:flex;justify-content:space-between;gap:16px}
+.canvas .tip .nm{margin-top:4px;letter-spacing:.8px;color:#8b93a5}
+.canvas .tip .nm:first-child{margin-top:0}
+.canvas .tip .k{font-weight:700;color:#fff}
+.canvas .tip .v{justify-content:flex-end}
+.canvas .tip .dim{color:#7d8494}
 .pane{container:pane/inline-size;min-width:0;min-height:0;display:flex;flex-direction:column;background:linear-gradient(#0e1015,#0a0b0f 140px)}
 .tools{height:40px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid rgba(255,255,255,.043);font:400 10px/16px var(--mono);color:#5f6672;white-space:nowrap}
 .tools .end{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -372,6 +384,7 @@ dialog.settings::backdrop{background:rgba(0,0,0,.45)}
 .settings .pair label{display:flex;align-items:center;gap:9px;color:#c0c7d4}
 .settings .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px 0}
 .settings .line-btn{height:30px;padding:0 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;font:500 12px/1 var(--sans);color:#c0c7d4;text-align:left}
+.settings .line-btn[aria-pressed=true]{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#fff}
 .settings .line-btn:hover{background:rgba(255,255,255,.06);color:#fff}
 .settings [role=status]{margin:6px 0 2px;font:400 11px/1.5 var(--mono);color:#7d8494}
 .settings .foot{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:12px 20px 16px;background:#15161b;border-top:1px solid rgba(255,255,255,.07)}

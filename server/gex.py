@@ -20,7 +20,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import heat_greek, trtrade
+from . import heat_greek, model, trtrade
 from . import volatility as vol
 from .pricing import norm_cdf
 from .base import ET, SourceError, et
@@ -198,9 +198,10 @@ def lack_note(q):
         wait and f"đang tải thiếu {wait} kỳ hạn, các mức có thể đổi khi tải xong") if x) or None
 
 
-def _book(ticker, scope, dead=True, session=None):
+def _book(ticker, scope, dead=True, session=None, exact=False):
     """(hợp đồng, kỳ hạn, giờ số, now) của phiên mới nhất, hoặc của phiên cũ `session`: strike, dấu, OI suy ra, khối lượng (luôn 0), IV,
-    ngày đáo hạn, tỉ lệ forward/spot. dead=False: sang ngày mới thì bỏ kỳ đã đáo hạn cùng phiên."""
+    ngày đáo hạn, tỉ lệ forward/spot. dead=False: sang ngày mới thì bỏ kỳ đã đáo hạn cùng phiên.
+    exact=True: OI giải riêng từng hợp đồng (model.solve) và IV theo cách của bảng mẫu (model.table_iv), dùng cho bảng Exposure trong Replay."""
     q = now(ticker, session)
     day, at = q["day"], q["at"]
     iv = trtrade.session_surface(ticker, day)["points"]
@@ -227,11 +228,16 @@ def _book(ticker, scope, dead=True, session=None):
         ks_iv = np.interp(ks, pk, pv)
         eo = np.full(len(ks), float(e.toordinal()))
         t = _years(eo, et(when))
-        ratio = np.full(len(ks), math.exp(vol.RATE * t[0]))
-        for c, sign in ((0, 1.0), (1, -1.0)):
-            sg = np.full(len(ks), sign)
-            n = implied_oi(sg, ks, s * ratio, s, t, ks_iv, tab["gex"][c], tab["dex"][c])
-            for name, v in zip(cols, (ks, sg, n, ks_iv, eo, ratio)):
+        ratio = np.full(len(ks), math.exp((model.RATE if exact else vol.RATE) * t[0]))
+        sides = [(np.full(len(ks), sign), tab["gex"][c], tab["dex"][c]) for c, sign in ((0, 1.0), (1, -1.0))]
+        if exact:
+            solved = [model.solve(sg, ks, s, t[0], g, d, ks_iv) for sg, g, d in sides]
+            one_iv = model.table_iv(ks, s, t[0], *(np.where(np.isfinite(v), v, ks_iv) for _, v in solved))
+        for c, (sg, g, d) in enumerate(sides):
+            n = implied_oi(sg, ks, s * (1 if exact else ratio), s, t, ks_iv, g, d)
+            if exact:
+                n = np.where(np.isfinite(solved[c][0]), solved[c][0], n)
+            for name, v in zip(cols, (ks, sg, n, one_iv if exact else ks_iv, eo, ratio)):
                 cols[name].append(v)
     if not cols["k"]:
         raise SourceError(f"trtrade1 chưa có greek theo strike của {ticker} phiên {day}")
@@ -524,6 +530,69 @@ def far_part(ticker, day, exps, until):
                 return _far[k]
         _far_at[k] = ask + dt.timedelta(minutes=5)
     return None
+
+
+_whole, _whole_at, _whole_gate = {}, {}, threading.Lock()  # (mã, phiên) -> kết quả của far_whole; (mốc hỏi tiếp, kỳ còn thiếu, lúc được thử lại)
+
+
+def far_whole(ticker, day, exps):
+    """(giá, strike, {greek: (call, put)}, giờ chụp) của phần kỳ xa một phiên ĐÃ ĐÓNG CỬA, cho bảng Exposure trong Replay. Khác far_part ở hai chỗ:
+    - Chỉ nhận mốc mà MỌI kỳ trong `exps` đều có bảng riêng. Kỳ nào lúc đó nguồn chưa trả thì nằm lại trong phần này và bị cộng hai lần: 09:35 các ngày
+      11, 14, 15, 17/12/2026 phần kỳ xa thành gấp đôi. Heat Tracker vẫn dùng far_part: hệ số FAR_SHARE của nó dò trên chính số đó, đổi thì CR hơn mà PS kém.
+    - 0DTE lấy khung cùng phút với bản gộp, vì gamma 0DTE đổi nhanh theo giá: ngày 11/12 bảng 09:40 trừ vào bản gộp 09:38, giá lệch 0,55 USD, đưa Put
+      Support của All từ 640 xuống 620.
+    Mỗi lần gọi tìm tối đa 8 mốc; chưa có thì None, lần sau tìm tiếp. Hết phiên vẫn không có thì nửa giờ sau mới tìm lại từ đầu."""
+    k, open_at = (ticker, day), dt.datetime.combine(day, dt.time(9, 35), ET)
+    with _whole_gate:
+        if k in _whole:
+            return _whole[k]
+        ask, late, wait = _whole_at.get(k, (open_at, None, 0))
+        if time.time() < wait:
+            return None
+        lost, left = _dropped(ticker, day), 8
+        while left:
+            if ask.time() > dt.time(16):
+                _whole_at[k] = open_at, None, time.time() + 1800
+                return None
+            _whole_at[k] = ask, late, 0
+            step = dt.timedelta(minutes=5)
+            if lost and not _on_disk(ticker, day, ask, "all"):
+                ask += step
+                continue
+            left -= 1
+            if late and _table(ticker, late, day, ask, 600) is None:  # kỳ lần trước còn thiếu vẫn chưa có: khỏi hỏi cả chục kỳ kia
+                ask += 3 * step
+                continue
+            try:
+                b = trtrade._get("gex", 600, ticker=ticker, date=day.isoformat(), minute=f"{ask:%H:%M}", expiry="all", band=trtrade.BAND)
+            except SourceError as e:
+                if not e.gone:
+                    return None
+                b = {"gex": {}}
+            g = b["gex"]
+            if g.get("expiry") == "all" and g.get("data"):
+                with ThreadPoolExecutor(4) as ex:
+                    part = list(ex.map(lambda e: _table(ticker, e, day, ask, 600), exps))
+                if any(p is False for p in part):
+                    return None
+                late = next((e for e, p in zip(exps, part) if p is None), None)
+                at = trtrade._stamp(day, g["ts"])
+                if late is None and all(abs(p[0] - at) <= 600 for p in part):
+                    part = [_same_minute(ticker, day, at) or p if e == day else p for e, p in zip(exps, part)]
+                    ks = np.array(sorted(float(r[0]) for r in g["data"]))
+                    _whole[k] = float(g["spot"]), ks, _sides_left(b, ks, part), at
+                    return _whole[k]
+            ask += step
+    return None
+
+
+def _same_minute(ticker, day, at):
+    """Khung 0DTE chụp cùng lúc với bản gộp (lệch không quá 90 giây), không có thì None."""
+    try:
+        f = min(trtrade.frames(ticker, day), key=lambda x: abs(x[0] - at))[:4]
+    except (SourceError, ValueError):
+        return None
+    return f if abs(f[0] - at) <= 90 else None
 
 
 def _sides_left(b, ks, part):

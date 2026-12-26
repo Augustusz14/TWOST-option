@@ -141,9 +141,9 @@ Người dùng đặt hai luật: số chỉ lấy từ trtrade1; mỗi mục ph
 
 Tìm được:
 - **CR/PS của GEX trên trang Exposure không giới hạn theo phía giá.** Năm lần đọc có CR dưới giá hoặc PS trên giá (10, 11, 14, 15/12), quy tắc cũ không ra được. Đã sửa `exposure._levels`.
-- **Số phiên cũ của trtrade1 chỉ có các kỳ trong khoảng 35 ngày.** Hỏi kỳ xa hơn trả 404. Ngày 21/12 cộng 11 kỳ được +10,0/−6,7 tỷ, mẫu ghi +30,98/−17,62 tỷ. Vì vậy mức "mọi kỳ" không khớp được bằng số phiên cũ, dù đổi quy tắc. Trong giờ giao dịch cũng vậy, xem mục dưới.
+- **Số phiên cũ của trtrade1 chỉ có các kỳ trong khoảng 35 ngày.** Hỏi kỳ xa hơn trả 404. Ngày 21/12 cộng 11 kỳ được +10,0/−6,7 tỷ, mẫu ghi +30,98/−17,62 tỷ. Vì vậy mức "mọi kỳ" không khớp được bằng số phiên cũ, dù đổi quy tắc. Trong giờ giao dịch cũng vậy, xem mục dưới. (Cập nhật 26/12/2026: bảng Exposure trong Replay lấy được phần kỳ xa từ bản gộp, xem mục cuối trang.)
 - **trtrade1 không có khối lượng từng hợp đồng**, nên thiếu phần 6% khối lượng của công thức 0DTE và không có GWAP.
-- **OI suy ngược** từ GEX/DEX lệch vài phần trăm, vì họ không công bố IV riêng từng hợp đồng.
+- **OI suy ngược** từ GEX/DEX lệch vài phần trăm, vì họ không công bố IV riêng từng hợp đồng. (Cập nhật 26/12/2026: IV riêng giải được từ tỉ số DEX/GEX, OI khi đó lệch mẫu khoảng 0,5%, xem mục cuối trang.)
 
 ### Thử kỳ xa trong giờ giao dịch (22/12, 10:31 đến 10:47)
 
@@ -164,7 +164,8 @@ Tìm được:
 | Server (có hiệu chỉnh strike tròn) | 670 | 665 | 669,21 | 670 | +15,46 / −15,81 |
 
 - Thêm kỳ xa không làm mức khớp hơn, và flip lệch thêm. **Không đưa vào server.** Giả thuyết "thiếu kỳ xa nên mức mọi kỳ chưa khớp" chưa
-  được số liệu ủng hộ: có kỳ xa rồi, tổng call vẫn chỉ bằng nửa của mẫu.
+  được số liệu ủng hộ: có kỳ xa rồi, tổng call vẫn chỉ bằng nửa của mẫu. (Đính chính 26/12/2026: lần đó cộng cả các kỳ quá 120 ngày và chưa đổi quy ước
+  lãi suất. Bảng Exposure trong Replay nay có cộng phần kỳ xa, chỉ các kỳ tới 120 ngày, xem mục cuối trang.)
 - Hiệu chỉnh strike tròn: 8 phiên lúc đóng cửa, có hay không đều đúng 12/24 (CR, PS, wall), nên chưa có lý do để đổi.
 - `python -m tools.save_gex` lưu thêm bản gộp này (`all.json.gz`) để phân tích sau.
 
@@ -221,3 +222,63 @@ Còn là giả thuyết:
 - Vì sao sau giờ đóng cửa phần này lúc có lúc không theo từng kỳ.
 
 Chi tiết: `data/ours/exposure-thu/README.md` (chỉ có trên máy).
+
+## 26/12/2026: bảng Exposure trong Replay
+
+Áp dụng cho bảng mà mẫu hiện từ 09:31 tới hết phiên. Bảng lúc phiên đang mở và Heat Tracker không dùng công thức này, số của hai phần đó không đổi.
+
+### Công thức
+
+Mẫu lấy nguyên bảng cuối phiên **trước**, chỉ thay giá bằng giá mở cửa, rồi đứng yên cả phiên. Đây là Black-Scholes với:
+
+| Đại lượng | Giá trị |
+|---|---|
+| S | giá mở cửa của ngày đang xem |
+| n | OI từng hợp đồng, cuối phiên trước |
+| σ | IV cuối phiên trước, mỗi strike một số, lấy từ quyền ngoài tiền |
+| r | 4,5% |
+| T | từ 16:00 phiên trước tới 17:00 ngày đáo hạn, chia cho 365 ngày |
+
+Đặt d1 = (ln(S / K) + r × T) / (σ√T) + σ√T / 2, d2 = d1 − σ√T, φ là mật độ chuẩn. Số của một hợp đồng, nhân với n rồi cộng theo strike:
+
+- GEX = dấu × S × φ(d1) / (σ√T), call dương, put âm.
+- DEX = 100 × S × delta, delta của put âm.
+- VEX = −S × φ(d1) × d2 / σ, put không đảo dấu.
+- CHEX = 100 × φ(d1) × (d2 / (2T) − r / (σ√T)) / 365, put không đảo dấu.
+
+Hợp đồng đáo hạn trong phiên trước thì bỏ. Công thức này không có phần cộng thêm ở strike bội số 5.
+
+### Lấy OI và IV từ trtrade1
+
+- trtrade1 tính greek với lãi suất 0, tức forward bằng giá. Với giả định đó, OI khớp mẫu trong khoảng 0,5% ở mọi kỳ 1 tới 38 ngày. Giả định 4% thì kỳ 16 tới 38 ngày lệch 5%.
+- Tỉ số DEX/GEX của một hợp đồng chỉ phụ thuộc IV, nên giải được IV riêng của hợp đồng đó, rồi ra OI. Trong tiền có thể có hai nghiệm, khi đó lấy nghiệm gần mặt IV. Không giải được thì dùng mặt IV như cách cũ.
+- IV đó được đổi sang lãi suất 4,5% sao cho giá quyền chọn không đổi. Sau đó mỗi strike chỉ giữ một số, của quyền ngoài tiền.
+
+### Phần kỳ xa của All
+
+trtrade1 trả riêng các kỳ tới khoảng 38 ngày, còn lại chỉ có bản gộp. All của mẫu chỉ cộng các kỳ tới 120 ngày. Các bước:
+
+1. Lấy bản gộp của phiên trước, ở mốc đầu tiên mà mọi kỳ đều có bảng riêng, rồi trừ hết các kỳ đó. Trừ thiếu một kỳ thì kỳ đó bị cộng hai lần.
+2. Coi phần còn lại là hai nhóm: tới 120 ngày, và xa hơn. DEX/GEX của hai nhóm khác nhau, nên tỉ số của phần còn lại cho biết mỗi strike có bao nhiêu thuộc nhóm gần.
+3. Strike nào hai tỉ số quá sát nhau thì kéo về tỉ lệ chung 0,6.
+4. Bên trong tiền đo kém chắc hơn, nên nghiêng về tỉ lệ của quyền ngoài tiền cùng strike. Lý do là gamma của call và put cùng strike bằng nhau.
+5. Trong tiền quá 5% thì gamma quá nhỏ, đổi từ DEX thay cho GEX. Strike không chia hết cho 5 coi như thuộc nhóm gần.
+
+Mốc 120 ngày lấy theo mẫu. Các số dò được: kỳ đại diện của nhóm xa là 270 ngày; tỉ trọng kỳ tuần 0,1 so với kỳ tháng; tỉ lệ chung 0,6; sai số nguồn 0,03; độ nghiêng 0,15.
+
+### Bằng chứng
+
+- Giải ngược bốn greek từng hợp đồng của mẫu, 12 phiên 09 tới 24/12/2026: sai số trung vị 0,05%. Lãi suất khớp nhất của từng kỳ nằm trong 4,45% tới 4,6%.
+- Phiên trước đóng sớm lúc 13:00 vẫn tính từ 16:00. Đo ở 27/11 sang 30/11, 8 kỳ: sai số trung vị 0,0004 nếu tính từ 16:00, 0,0101 nếu tính từ 13:00. Mới có một lần đóng sớm để đo.
+- **Đính chính:** trước đó có lúc kết luận mẫu dùng lãi suất 0. Kết luận này sai, do công thức CHEX lúc đó thiếu số hạng lãi suất r / (σ√T). Thêm vào thì cả bốn greek cùng ra 4,5%.
+
+### Độ khớp và giới hạn
+
+12 phiên, 548 mức mỗi greek: GEX 517 (94,3%), DEX 503 (91,8%), CHEX 495 (90,3%), VEX 489 (89,2%, **chưa đạt 90%**). Bảng theo nhóm kỳ và từng mức: [pham-vi.md](pham-vi.md) và [plan.md của spec 008](../specs/008-replay-nhu-mau/plan.md).
+
+- **All của GEX chưa đạt:** 41/48 (85%). Ba phiên 09, 10, 11/12 thiếu phần kỳ xa vì nguồn đã bỏ phiên trước. Chín phiên có đủ thì 35/36.
+- **Phiên dò và phiên chấm lẫn nhau.** Hằng số phần kỳ xa dò trên 5 phiên (14, 16, 18, 22, 24/12) và chấm trên 4 phiên (15, 17, 21, 23/12). Các tỉ lệ gộp ở trên có cả hai nhóm. Quy ước của mẫu cũng suy từ chính 12 phiên này.
+- **Bước 4 có được có mất.** All trên 4 phiên để riêng: DEX từ 11 lên 16/16, VEX từ 15 xuống 13/16, GEX 15/16 và CHEX 14/16 giữ nguyên.
+- **Bảng trước 09:31 vẫn dùng cách cũ.** Đó là bảng cuối phiên trước, GEX khớp 451/596 (75,7%). Thử công thức mới chỉ lên 462/596 (77,5%), nên không đổi. Giá trong bảng đó của mẫu khác giá cuối phiên của trtrade1, lệch trung vị 0,5 USD, lớn nhất 3,6 USD, còn trtrade1 chỉ có giá trong giờ chính. Đưa giá của mẫu vào để chẩn đoán cũng chỉ được 500/596 (83,9%), nên còn nguyên nhân khác chưa tìm ra.
+
+Mã: `server/model.py`, `at_open` trong `server/exposure.py`, `far_whole` trong `server/gex.py`.

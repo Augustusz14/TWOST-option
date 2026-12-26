@@ -435,7 +435,7 @@ Bộ màu (Positive / Negative / Flip): Dashboard theme và Cyan / amber `#00d4f
 - Mức: CR và flip là đường nét đứt kèm ô giá; GAMMA WALL là nét đứt `#7c6bc4` và khung viền quanh thanh, không có ô giá; SPOT là dải nền mờ và nét chấm trắng. **Không có chữ tên mức.**
 - Dòng chú giải: `Exposure peak 680.00`; chọn kỳ thì `Exposure expiry 2026-12-21 · 0DTE peak 670.00`.
 - Tooltip hiện khi con trỏ ở bất kỳ đâu ngang strike đó: `$683 net +$39.7M | Net Call +$42.9M | Net Put −$3.1M`.
-- Mục 45: Greek: đổi trong hộp thì chỉ thấy sau Ok. DEX peak 650; CHEX peak 715, flip 679.02; VEX peak 650, CR 700, flip 680.92.
+- Mục 45: Greek: đổi trong hộp thì chỉ thấy sau Ok (đọc lại 26/12: Metric của Exposure đổi hình ngay khi hộp còn mở, Cancel trả về). DEX peak 650; CHEX peak 715, flip 679.02; VEX peak 650, CR 700, flip 680.92.
 - Mục 46: Kỳ hạn: đổi là thấy ngay sau lớp mờ.
 - Trong Replay, thanh giống hệt nhau ở 10:00, 14:00 và 16:00 (`$679 net +$23.1M`), chỉ đường SPOT chạy theo giá.
 - Mục 47: Flip xa giá: trên trang Exposure, mọi flip đã đọc đều cách SPOT không quá 0,65% (Jan 8: 684.13, SPOT 679.74); 17/12 chỗ đổi dấu gần nhất cách 2,5% thì ghi `—` (mục 5). Ở Heat Tracker, đọc từng phút 24 phiên được 7.136 giá trị flip thì chỉ 9 giá trị cách giá quá 0,7%, xa nhất 1,74% (20/11 13:57). Ngoài khoảng đó dòng trạng thái không ghi flip. Có vẻ mẫu chỉ tìm flip trong khoảng 0,7% quanh giá; đây là suy đoán từ số đọc, trang không nói.
