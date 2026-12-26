@@ -20,7 +20,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import trtrade
+from . import heat_greek, trtrade
 from . import volatility as vol
 from .pricing import norm_cdf
 from .base import ET, SourceError, et
@@ -43,6 +43,9 @@ EST_CONFIGS = ((25.639, 7.774, 2.099, 3.591, 1.237), (32.881, 6.402, 1.551, 3.88
 # Tỉ lệ phút khớp web khi tool chạy bằng số trtrade1: bảng "Trên mọi phút" của docs/nghiem-thu-charts.md. Chấm lại thì sửa ở đây và ở panel/settings.js.
 MATCH_NOTE = ("Chưa đạt 90% so với Quantdecay, vì trtrade1 không có khối lượng từng hợp đồng. QQQ khung 1m, 13 phiên: bật ước lượng khối lượng CR 76, PS 77, flip 77%, "
               "wall 2 và 3 từ 22 tới 50%; tắt ước lượng CR 68, PS 71, flip 49%, wall 2 và 3 từ 19 tới 51%")
+# Như trên cho DEX, VEX, CHEX (heat_greek): CR, PS, flip lúc bật rồi lúc tắt ước lượng, trên 6 phiên QQQ khung 1m không dùng để chọn hằng số.
+GREEK_MATCH = {"dex": (49, 47, 84, 6, 28, 51), "vex": (63, 55, 49, 77, 24, 55), "chex": (70, 88, 64, 70, 87, 31)}
+GREEK_EST_NOTE = {g: "Ước lượng hợp đồng nào có khớp lệnh trong cột, chưa đạt 90%. QQQ 1m, 6 phiên: CR {}, PS {}, flip {}% (tắt: {}, {}, {}%)".format(*v) for g, v in GREEK_MATCH.items()}
 EST_NOTE = "Ước lượng khối lượng: suy từ đường giá, chưa đạt 90%. QQQ 1m, 13 phiên: CR 76, PS 77, flip 77% (tắt: 68, 71, 49%)"
 SCOPES = {"0dte": 1, "week": 5, "all": 18}
 # Phần kỳ xa mà trtrade1 không trả riêng (far_part) được cộng vào CR, PS, wall 2 và 3 với hệ số này; ô lưới và flip không cộng.
@@ -109,6 +112,7 @@ def implied_oi(sign, k, f, s, t, iv, value_gex, value_dex):
 _missing, _tables, _busy = {}, {}, set()
 ASK_DAYS = 38  # ngày: kỳ xa hơn thì trtrade1 không trả riêng (như eod.FAR). Phiên cũ thì khỏi hỏi: mỗi lần hỏi hụt mất hơn một giây
 _far, _far_at, _far_wait = {}, {}, {}  # (mã, phiên) -> phần kỳ xa đã có, mốc giờ sẽ hỏi tiếp, lúc được thử lại
+_far_sides = {}  # (mã, phiên) -> (giá, strike, {greek: (call, put)}) của cùng phần kỳ xa đó
 _far_job, _far_gate = {}, threading.Lock()  # (mã, phiên) -> luồng đang tải phần đó; khung 1m và 5m hỏi cùng lúc thì chỉ một bên mở luồng
 
 
@@ -496,7 +500,8 @@ def far_part(ticker, day, exps, until):
         left -= 1
         q = dict(ticker=ticker, date=day.isoformat(), minute=f"{ask:%H:%M}", expiry="all", band=trtrade.BAND)
         try:
-            g = trtrade._get("gex", 600, **q)["gex"]
+            b = trtrade._get("gex", 600, **q)
+            g = b["gex"]
         except SourceError as e:
             if not e.gone:
                 return None
@@ -514,10 +519,85 @@ def far_part(ticker, day, exps, until):
                         if x in rows:
                             rows[x] -= v
                 ks = np.array(sorted(rows))
+                _far_sides[k] = float(g["spot"]), ks, _sides_left(b, ks, [p for p in part if p])
                 _far[k] = float(g["spot"]), ks, np.array([rows[x] for x in ks])
                 return _far[k]
         _far_at[k] = ask + dt.timedelta(minutes=5)
     return None
+
+
+def _sides_left(b, ks, part):
+    """{greek: (call, put)} của bản gộp `b` trừ các kỳ trả riêng `part`, cùng dấu và đơn vị với trtrade.one_expiry; greek nào nguồn không trả thì bỏ."""
+    out = {}
+    for name in heat_greek.GREEKS:
+        g = b.get("cex" if name == "chex" else name) or {}
+        if not g.get("data") or any(name not in p[3] for p in part):
+            continue
+        flip, by = -1 if name in ("vex", "chex") else 1, float(b["gex"]["spot"]) if name == "chex" else 1.0
+        rows = {float(r[0]): r for r in g["data"]}
+        out[name] = tuple(np.array([(rows.get(x) or [0] * 4)[c] or 0 for x in ks], float) * w / by for c, w in ((2, 1), (3, flip)))
+        for p in part:
+            i = np.searchsorted(ks, p[2])
+            ok = (i < len(ks)) & (ks[np.minimum(i, len(ks) - 1)] == p[2])
+            for c in (0, 1):
+                out[name][c][i[ok]] -= p[3][name][c][ok]
+    return out
+
+
+def _greek_groups(full, front, f0, frames, px, ends, rows):
+    """Hai nhóm hợp đồng cho heat_greek.cells: các kỳ khác trong `full`, rồi 0DTE. `px`, `ends`: giá và lúc đóng của từng cột."""
+    close = lambda e: dt.datetime.combine(dt.date.fromordinal(int(e)), dt.time(vol.EXPIRY_HOUR), ET).timestamp()
+    left = lambda e: np.maximum(e - ends[:, None], 300) / vol.YEAR_S
+    on = (full["exp"] != f0.toordinal()) & (full["oi"] > 0) & np.isfinite(full["iv"]) & (full["iv"] > .02)
+    r = {n: full[n][on] for n in ("k", "sign", "oi", "iv", "exp", "ratio")}
+    t = left(np.array([close(e) for e in np.unique(r["exp"])])[np.unique(r["exp"], return_inverse=True)[1]])
+    groups = [heat_greek.features(rows, r["k"], r["sign"], r["oi"], r["iv"][None] * np.sqrt(t), t, px, r["ratio"], r["exp"] - f0.toordinal())]
+    t0 = left(close(f0.toordinal()))
+    fk = np.unique(front["k"])
+
+    def fallback(ks, j):  # chưa có khung nào: OI và IV của bảng 0DTE
+        put = [np.interp(ks, fk, _by_strike(front, front["oi"] * (front["sign"] == c), fk)) * np.isin(ks, fk) for c in (1, -1)]
+        iv = np.interp(ks, fk, _by_strike(front, front["iv"] * (front["sign"] > 0), fk))
+        return np.maximum(iv * math.sqrt(t0[j, 0]), 1e-4), *put
+
+    got = [_frame_at(frames, e) for e in ends]
+    if not any(got):
+        got = [None] * len(ends)
+        k0, m0 = fk, np.stack([fallback(fk, j)[0] for j in range(len(ends))])
+        oi0 = np.stack([np.repeat(x[None], len(ends), 0) for x in fallback(fk, 0)[1:]])
+    else:
+        k0, m0, oi0 = heat_greek.zero_dte(got, _frame_sd, fallback)
+    n = len(k0)
+    groups.append(heat_greek.features(rows, np.tile(k0, 2), np.repeat([1.0, -1.0], n), np.concatenate(list(oi0), 1), np.tile(m0, 2), np.repeat(t0, 2 * n, 1), px, np.ones(2 * n), np.zeros(2 * n)))
+    return groups
+
+
+def greek_est(greek, scope, b, full, front, f0, frames, live, minutes, at, spot, ks, far, flow):
+    """Bản ước lượng của DEX, VEX, CHEX, cùng dạng với phần `est` của GEX: ô, CR, PS, wall và flip từ heat_greek. Mức xét đúng 120 strike gần giá nhất như mẫu."""
+    step, px = minutes * 60, np.array([x[4] for x in live], float)
+    ends = np.array([x[0] + step for x in live], float)
+    ends[-1] = min(ends[-1], max(at.timestamp(), live[-1][0] + 60))
+    start = dt.datetime.combine(et(live[0][0]).date(), dt.time(9, 30), ET).timestamp()
+    rows = nearest_rows(np.unique(np.concatenate([full["k"], front["k"], *(f[2] for f in frames)])), spot)
+    pick = [heat_greek.GREEKS.index(greek)]
+    def run(book, rows, own_far, parts=slice(None), vol_on=True):
+        wide = None
+        if own_far and greek in far[2]:
+            wide = np.zeros((2, len(heat_greek.GREEKS), len(rows)))
+            for c in (0, 1):
+                wide[c, pick[0]] = np.interp(rows, far[1], far[2][greek][c]) * np.isin(rows, far[1])
+        groups = _greek_groups(book, front, f0, frames, px, ends, rows)[parts]
+        return heat_greek.cells(rows, groups, heat_greek.HS, px, heat_greek.day_part(ends, start, minutes), minutes, far=wide, pick=pick, flow=vol_on)[0]
+    every = run(full, rows, bool(far))
+    grid = every if scope == "all" and flow and np.array_equal(rows, ks) else run(b, ks, bool(far) and scope == "all", slice(1, None) if scope == "0dte" else slice(None), flow)
+    need, hold, raw, out = max(1, math.ceil(HEAT_FLIP_HOLD / minutes)), [], [], {"flips": [], "walls": [], "grid": [vol._list(r, 0) for r in grid], "note": GREEK_EST_NOTE[greek]}
+    for x, total in zip(live, np.cumsum(every, 0)):
+        up, dn, _ = heat_levels(rows, total, x[4])
+        turn = follow_turn(turns(rows, total), x[4], hold, need)
+        raw.append(turn)
+        out["flips"].append([x[0], vol._r(heat_flip(raw, x[4]), 2), vol._r(turn, 3)])
+        out["walls"].append([x[0], up, dn])
+    return out
 
 
 def far_ready(ticker, day, exps, now):
@@ -553,15 +633,15 @@ def heat_levels(ks, total, s):
 
 def follow_turn(x, s, hold, need):
     """Chỗ đổi dấu mà flip đang theo. `x`: mọi chỗ đổi dấu của cột (turns), `s`: giá, `hold`: danh sách rỗng, hàm tự nhớ giữa các cột.
-    Chỗ khác gần giá hơn phải đứng đó đủ `need` cột liền thì flip mới nhảy sang; chỗ đang theo biến mất thì nhảy ngay. Trên lưới của mẫu:
-    khung 1m, 10 phiên, need = 3 khớp 98,6% số phút (chọn chỗ gần nhất: 91,8%); khung 5m, need = 1 khớp 234/234 cột (data/ours/flip-1m)."""
+    Chỗ khác gần giá hơn phải đứng đó đủ `need` cột liền thì flip mới nhảy sang; chỗ đang theo biến mất, hoặc ra
+    ngoài HEAT_FLIP_WINDOW quanh giá, thì nhảy ngay. Trên lưới của mẫu: khung 1m, 11 phiên không dùng để tìm quy tắc (20/11 tới 07/12/2026), need = 3 khớp 99,1% số phút; khung 5m, need = 1 khớp 234/234 cột (data/ours/flip-1m)."""
     if not len(x):
         return math.nan
     near = float(x[np.argmin(np.abs(x - s))])
     if hold:
         now, rival, run = hold
         stay = float(x[np.argmin(np.abs(x - now))])
-        if abs(stay - now) <= 1 and near != stay:
+        if abs(stay - now) <= 1 and near != stay and abs(stay - s) <= s * HEAT_FLIP_WINDOW:
             run = run + 1 if run and abs(near - rival) <= 1 else 1
             if run < need:
                 hold[:] = stay, near, run
@@ -596,9 +676,9 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex", session=None
     """Lưới của phiên mới nhất, hoặc của phiên cũ `session` (cùng phép tính, số của đúng ngày đó). Lưới theo `greek`, `scope` và `mode`. CR, PS, wall 2, 3 và flip lấy từ chính `greek` đó, mọi kỳ hạn CỘNG DỒN từ 09:30 (heat_levels),
     không đổi theo `scope` và `mode`. Tính trên lưới GEX của mẫu, khung 5m, quy tắc khớp CR và PS 234/234 cột, flip
     198/200 cột (16, 18, 21/12/2026). Nhưng trtrade1 không có khối lượng 0DTE nên số của mình chỉ từ OI và CHƯA đạt 95% (docs/doi-chieu-heat-tracker.md).
-    DEX, VEX, CHEX dùng nguyên quy tắc của GEX, vì mẫu đổi cả mức theo greek (đọc 26/12/2026). Ở đây CHEX KHÔNG đảo dấu như trang Exposure
-    (exposure.greek_levels): mẫu 21/12 12:00 khung 5m ghi CR 670, PS 680, đúng là strike dương nhất và âm nhất. Đó là cặp số duy nhất để so.
-    Phần kỳ xa, khối lượng ước lượng và GWAP est. chỉ có cho GEX."""
+    DEX, VEX, CHEX dùng nguyên quy tắc của GEX; CHEX KHÔNG đảo dấu như trang Exposure (exposure.greek_levels). Trên lưới của mẫu quy tắc này ra đúng
+    455/456 số trong chú giải lúc 12:00 (38 phiên 02/11 tới 24/12/2026, bốn greek). Phần `est` của ba greek này từ greek_est, của GEX từ volume_est.
+    GWAP est. chỉ có cho GEX."""
     if mode == "volume":
         raise SourceError(NO_VOLUME)
     full, _all, at, q = _book(ticker, "all", session=session)
@@ -624,8 +704,11 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex", session=None
     total = np.zeros(len(sum_ks))
     need, hold, hold2 = max(1, math.ceil(HEAT_FLIP_HOLD / minutes)), [], []
     minute_at = np.array([t for t, _ in points])
-    wants_far = greek == "gex" and ticker in FAR_TICKERS and bool(points)
+    wants_far = ticker in FAR_TICKERS and bool(points)
     far = far_ready(ticker, today, _all, dt.datetime.now(ET)) if wants_far else None
+    no_far = wants_far and not far
+    if greek != "gex":  # số chính của DEX, VEX, CHEX không cộng kỳ xa; chỉ bản ước lượng (greek_est) dùng, vì cộng nguyên thì sai hơn
+        far = None
     far_net = np.interp(sum_ks, far[1], far[2]) * np.isin(sum_ks, far[1]) if far else np.zeros(len(sum_ks))
     far_sum = np.zeros(len(sum_ks))
     guess = volume_est(sum_ks, [p for _, p in points]) if greek == "gex" and ticker in EST_TICKERS and f0 == today and points else None
@@ -669,13 +752,15 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex", session=None
             raw2.append(turn)
             est["flips"].append([x[0], vol._r(heat_flip(raw2, px), 2), vol._r(turn, 3)])
             est["walls"].append([x[0], up, dn])
+    if greek != "gex" and ticker in EST_TICKERS and f0 == today and points and live:
+        est = greek_est(greek, scope, b, full, front, f0, frames, live, minutes, at, spot, ks, _far_sides.get((ticker, today)), mode == "live")
     gwaps = [[x[0], None] for x in live]  # GWAP cần khối lượng từng hợp đồng (hàm gwap)
     mean = gwap_est(points)
     # GWAP của mẫu đổi theo greek, còn đường ước lượng mới đo với GWAP của GEX: greek khác thì để trống.
     gwaps_est = [[x[0], vol._r(mean[i - 1], 2) if i and greek == "gex" else None] for x in live for i in [int(np.searchsorted(minute_at, x[0] + step))]]
 
     gwap_note = "đường GWAP est. là ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm" if greek == "gex" else f"GWAP est. chỉ làm cho GEX, nên {greek.upper()} để trống"
-    greek_note = None if greek == "gex" else f"CR, PS, wall và flip của {greek.upper()} tính theo quy tắc của GEX, chưa đủ số mẫu để chấm; không có phần kỳ xa của trtrade1"
+    greek_note = None if greek == "gex" else f"{greek.upper()}: {GREEK_EST_NOTE[greek]}" if est else f"CR, PS, wall và flip của {greek.upper()} chỉ tính từ OI, lệch nhiều so với Quantdecay"
     fr = frames[-1] if frames else None
     allk, call, put = _all_sides(full, front, f0, spot, at, fr, "gex")
     net = call + put
@@ -686,7 +771,7 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex", session=None
         "levels": {"call_walls": wall_path[-1][1], "put_walls": wall_path[-1][2], "flip": flips[-1][1],
                    "gwap": None,
                    "net_gex": vol._r(net.sum(), 0), "gross_gex": vol._r(np.abs(call).sum() + np.abs(put).sum(), 0)},
-        **coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, MATCH_NOTE if greek == "gex" and ticker in EST_TICKERS else None, lack_note(q), NO_FAR if wants_far and not far else None, f"trtrade1 không có ảnh ở {len(kept)} phút, giữ số của phút liền trước" if kept and minutes == 1 else None, OLD_IV if q.get("guess") else None, greek_note, f"{NO_VOLUME}, nên không có GWAP; {gwap_note}") if x),
+        **coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, MATCH_NOTE if greek == "gex" and ticker in EST_TICKERS else None, lack_note(q), NO_FAR if no_far else None, f"trtrade1 không có ảnh ở {len(kept)} phút, giữ số của phút liền trước" if kept and minutes == 1 else None, OLD_IV if q.get("guess") else None, greek_note, f"{NO_VOLUME}, nên không có GWAP; {gwap_note}") if x),
         "gex_time": et(fr[0]).isoformat(timespec="seconds") if fr else at.isoformat(timespec="seconds"),
         "volume_time": None, "realtime_columns": real, "held_minutes": kept,
         "strikes": vol._list(ks, 2), "times": [x[0] for x in live], "grid": grid,

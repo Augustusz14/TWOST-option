@@ -49,7 +49,7 @@ const FORMS = {
     tabs: (S, x) => ({
       Inputs: [{ rows: [["select", "greek", "Greek", GREEKS]] },
         { head: "Show", all: true, cols: 3, toggles: [["w1", "Wall 1 · CR / PS"], ["w2", "Wall 2"], ["w3", "Wall 3"], ["flip", "Flip"], ["gwap", "GWAP"]] },
-        { head: "Estimate", cols: 1, toggles: [["estVol", "Ước lượng khối lượng (chỉ QQQ)"]], state: "Số ước lượng, chưa đạt 90%, chỉ có cho GEX. Vì trtrade1 không có khối lượng từng hợp đồng. Khớp Quantdecay ở khung 1m, 13 phiên: Call Resistance 76%, Put Support 77%, Flip 77%. Tắt nút: 68%, 71%, 49%." }],
+        { head: "Estimate", cols: 1, toggles: [["estVol", "Ước lượng khối lượng (chỉ QQQ)"]], state: "Số ước lượng, chưa đạt 90%, vì trtrade1 không có khối lượng từng hợp đồng. Khớp Quantdecay ở khung 1m (Call Resistance, Put Support, Flip): GEX 76, 77, 77%; DEX 49, 47, 84%; VEX 63, 55, 49%; CHEX 70, 88, 64%. Tắt nút: GEX 68, 71, 49%; DEX 6, 28, 51%; VEX 77, 24, 55%; CHEX 70, 87, 31%." }],
       Style: [{ head: "Look", rows: [["select", "type", "Type", [["line", "Line"], ["dots", "Dots"], ["surface", "Surface (Universal)"]]],
         ...(S.type === "dots" ? [["select", "n", "Number of strikes", [[5, "5"], [10, "10"], ["all", "All"]]], ["select", "show", "Labels show", [["value", "Value"], ["peak", "% of peak"]]], ["select", "at", "Labels at", [["right", "Right edge"], ["last", "Last candle"], ["left", "Left edge"]]]] : []),
         ...palette,

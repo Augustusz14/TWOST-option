@@ -6,7 +6,7 @@ Người dùng chốt ngày 26/12/2026: dự án chỉ cần hoàn thành phần
 
 | Phần | Còn phải làm |
 |---|---|
-| Heat Tracker | Mức đổi theo DEX, VEX, CHEX; các khác biệt trong hộp cài đặt và chú giải; đo thêm các phiên cũ chưa dùng để chọn công thức |
+| Heat Tracker | CR, PS, flip chưa tới 90% ở cả bốn greek (bảng cuối trang); các khác biệt trong hộp cài đặt và chú giải; đo thêm các phiên cũ chưa dùng để chọn công thức |
 | Exposure trên chart | Các khác biệt về đường, khung viền, ô giá; đo công thức trên các phiên cũ |
 | EOD levels | Các khác biệt về mặc định và nhãn; đo công thức trên các phiên cũ, nhất là mức mọi kỳ hạn |
 | Replay | Xem lại phiên cũ: nút đổi ngày đang bị khoá. trtrade1 có số từ 08/12/2026 |
@@ -56,3 +56,25 @@ Kiểu Area và khung 2m, 10m, 45m, 2h, 3h làm sau khi xong ba indicator.
 | Công thức của tool chạy trên lưới của web | 98% | 100% | 97% |
 
 Dòng cuối cho thấy phần lệch nằm ở số đầu vào, không ở công thức chọn mức. Một phần các phiên này đã được dùng khi tìm công thức và ước lượng, nên hai dòng dưới có thể cao hơn thực tế ở phiên mới.
+
+### Heat Tracker, số hiện hành
+
+Lần đo đầu ở trên đã được thay bằng lệnh `python tools/nghiem_thu.py heat`, gọi đúng hàm mà trang web gọi. Mọi phút, 13 phiên, khung 1m:
+
+| Bản | CR | PS | Flip |
+|---|---|---|---|
+| Tool, tắt ước lượng khối lượng | 67,5% | 70,7% | 48,6% |
+| Tool, mặc định (bật ước lượng) | 75,6% | 76,6% | 76,7% |
+| Công thức của tool chạy trên lưới của web | 98,3% | 99,7% | 99,2% |
+
+Chưa mức nào tới 90%. Chi tiết từng phiên và các cách đã thử: `docs/nghiem-thu-charts.md`.
+
+DEX, VEX, CHEX, bật ước lượng, mọi phút, 6 phiên không dùng để dò công thức (trong ngoặc là lúc tắt):
+
+| Greek | CR | PS | Flip |
+|---|---|---|---|
+| DEX | 49% (6%) | 47% (28%) | 84% (51%) |
+| VEX | 63% (77%) | 55% (24%) | 49% (55%) |
+| CHEX | 70% (70%) | 88% (87%) | 64% (31%) |
+
+Quy tắc mức đã kiểm trên Replay của web từ 02/11 tới 24/12/2026, 38 phiên, bốn greek: 455/456 số trùng. Cách tính và lý do chưa đạt: cuối mục 6 của `docs/heat-tracker-cai-dat.md`.

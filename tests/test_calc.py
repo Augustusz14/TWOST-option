@@ -783,9 +783,16 @@ class HeatRules(unittest.TestCase):
         self.assertEqual(spy["walls"], other["walls"])  # mã chưa đo thì không cộng
         self.assertEqual([gex.NO_FAR in x["source_note"] for x in (priced, more, spy)], [True, False, False])
 
+    def test_flip_leaves_a_turn_outside_the_window_at_once(self):
+        """Chỗ đang theo còn gần giá thì chỗ mới phải đứng đủ 3 cột; đã ra ngoài 0,684% quanh giá thì nhảy ngay (34 phút sửa đúng, 0 phút sai, 20/11 tới 07/12)."""
+        near, hold = np.array([678.0, 681.5]), []
+        self.assertEqual([gex.follow_turn(near[:1], 680.0, hold, 3)] + [gex.follow_turn(near, 681.0, hold, 3) for _ in range(3)], [678.0, 678.0, 678.0, 681.5])
+        far, hold = np.array([675.0, 681.5]), []
+        self.assertEqual([gex.follow_turn(far[:1], 679.0, hold, 3), gex.follow_turn(far, 681.0, hold, 3)], [675.0, 681.5])
+
     def test_levels_follow_the_greek(self):
-        """Mẫu đổi CR, PS, wall và flip theo greek (đọc 26/12/2026). DEX, VEX, CHEX cộng dồn chính lưới của mình, CHEX không đảo dấu; kỳ xa,
-        khối lượng ước lượng và GWAP est. chỉ của GEX. Số của GEX không phụ thuộc các greek kia."""
+        """Mẫu đổi CR, PS, wall và flip theo greek (đọc 26/12/2026). DEX, VEX, CHEX cộng dồn chính lưới của mình, CHEX không đảo dấu,
+        cả ở số chính lẫn ở bản ước lượng; GWAP est. chỉ của GEX. Số của GEX không phụ thuộc các greek kia."""
         when = dt.datetime(2026, 12, 21, 10, 0, tzinfo=ET)
         day, k = when.date(), np.arange(660.0, 700.0)
         n = np.ones(len(k))
@@ -801,7 +808,7 @@ class HeatRules(unittest.TestCase):
         gex.trtrade.spots, gex.trtrade.bars = (lambda *a: [(x[0] + 60 * m, 680.0) for x in bars for m in range(5)]), (lambda *a: bars)
         try:
             got = {g: gex.heat("QQQ", "all", greek=g) for g in ("dex", "vex", "chex")}
-            self.assertEqual(asked, [])
+            self.assertEqual(len(asked), 3)  # bản ước lượng cần phần kỳ xa
             got["gex"] = gex.heat("QQQ", "all")
         finally:
             gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars, gex.far_ready = keep
@@ -810,7 +817,11 @@ class HeatRules(unittest.TestCase):
             for row, (_, up, dn), bar in zip(total, d["walls"], bars):
                 self.assertEqual((up, dn), gex.heat_levels(np.array(d["strikes"]), row, bar[4])[:2], g)
             self.assertEqual(d["levels"]["call_walls"][0], d["strikes"][int(np.argmax(total[-1]))], g)  # CR là strike dương nhất, cả ở CHEX
-            self.assertEqual((d["est"] is not None, d["gwaps_est"][-1][1] is not None, "quy tắc của GEX" in d["source_note"]), (g == "gex", g == "gex", g != "gex"), g)
+            self.assertEqual((d["gwaps_est"][-1][1] is not None, gex.GREEK_EST_NOTE.get(g, "-") in d["source_note"]), (g == "gex", g != "gex"), g)
+            self.assertEqual(np.array(d["est"]["grid"]).shape, np.array(d["grid"]).shape, g)
+            if g != "gex":
+                for row, (_, up, dn), bar in zip(np.cumsum(np.array(d["est"]["grid"], float), 0), d["est"]["walls"], bars):
+                    self.assertEqual((up, dn), gex.heat_levels(np.array(d["strikes"]), row, bar[4])[:2], g)
         self.assertEqual((got["gex"]["levels"]["call_walls"][0], got["gex"]["levels"]["put_walls"][0]), (685.0, 672.0))
         self.assertGreater(len({(d["levels"]["call_walls"][0], d["levels"]["put_walls"][0]) for d in got.values()}), 2)
 

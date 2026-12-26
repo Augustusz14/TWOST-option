@@ -10,7 +10,7 @@ thật của trình duyệt; mỗi mục so ảnh chart từng điểm ảnh tr�
 
 | # | Mục | Mẫu | Chuột | Phím | Ghi chú |
 |---|---|---|---|---|---|
-| 1 | Greek → DEX, VEX, CHEX | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | Hình, CR, PS, wall, flip và tên nhãn flip đổi theo greek, chỉ đổi sau Ok, như mẫu. Mẫu 21/12 12:00: CHEX CR 670, PS 680, tool ra đúng hai số đó. DEX, VEX chưa có số mẫu để so nên **chưa gọi là khớp**; GWAP của mẫu cũng đổi, tool để trống vì trtrade1 không có khối lượng |
+| 1 | Greek → DEX, VEX, CHEX | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | Hình, CR, PS, wall, flip và tên nhãn flip đổi theo greek, chỉ đổi sau Ok, như mẫu. Quy tắc mức đúng 455/456 số trên 38 phiên của mẫu; số của tool **chưa đạt 90%** (`docs/heat-tracker-cai-dat.md`, cuối mục 6); GWAP của mẫu cũng đổi, tool để trống vì trtrade1 không có khối lượng |
 | 2 | Wall 1 tắt / bật | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | tắt thì mất nhãn, đường, ô giá của CR, PS; chú giải vẫn ghi CR, PS kể cả sau Ok, như mẫu. Quy tắc tính khớp 234/234 cột 5m |
 | 3 | Wall 2 tắt / bật | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | mất nhãn và đường CW2, PW2, như mẫu |
 | 4 | Wall 3 tắt / bật | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | mất nhãn và đường CW3, PW3, như mẫu |

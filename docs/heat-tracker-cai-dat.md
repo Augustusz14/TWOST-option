@@ -10,12 +10,12 @@ Số cuối cùng trên màn hình của mình còn phụ thuộc ô số tính 
 
 | Nút | Tác động | Phép tính bên dưới | Khớp |
 |---|---|---|---|
-| Greek: GEX, DEX, VEX, CHEX | Đổi lưới màu | Mỗi ô là tổng theo strike của mọi kỳ hạn. GEX = gamma × số hợp đồng × 100 × giá² × 1%, put mang dấu âm. DEX theo delta, VEX theo vanna, CHEX theo charm. CR, PS, wall 2, 3 và flip cũng tính từ chính greek đang chọn, cùng quy tắc cộng dồn; nhãn flip đổi tên DELTA FLIP, VANNA FLIP, CHARM FLIP. CHEX không đảo dấu, nên CR có thể nằm dưới giá. Phần kỳ xa, ước lượng khối lượng và GWAP est. chỉ có cho GEX. Hình chỉ đổi sau Ok, như mẫu | GEX: xem mục 6. Đúng màu (dương hay âm) trên 23/12, 24 strike × 390 phút: GEX 77,5% (bật ước lượng 95,5%), DEX 81,4%, VEX 100%, CHEX 99,7%. Độ sáng chưa đạt: 59 đến 79%. Mức của DEX, VEX, CHEX **chưa chấm được**: mẫu mới có hai số, CHEX 21/12 12:00 CR 670 và PS 680, tool ra đúng cả hai |
+| Greek: GEX, DEX, VEX, CHEX | Đổi lưới màu | Mỗi ô là tổng theo strike của mọi kỳ hạn. GEX = gamma × số hợp đồng × 100 × giá² × 1%, put mang dấu âm. DEX theo delta, VEX theo vanna, CHEX theo charm. CR, PS, wall 2, 3 và flip cũng tính từ chính greek đang chọn, cùng quy tắc cộng dồn; nhãn flip đổi tên DELTA FLIP, VANNA FLIP, CHARM FLIP. CHEX không đảo dấu, nên CR có thể nằm dưới giá. Bản ước lượng của ba greek kia dùng công thức riêng (cuối mục 6); GWAP est. chỉ có cho GEX. Hình chỉ đổi sau Ok, như mẫu | GEX: xem mục 6. Đúng màu (dương hay âm) trên 23/12, 24 strike × 390 phút: GEX 77,5% (bật ước lượng 95,5%), DEX 81,4%, VEX 100%, CHEX 99,7%. Độ sáng chưa đạt: 59 đến 79%. Mức của DEX, VEX, CHEX: đã chấm 26/12, **chưa đạt 90%**, bảng ở cuối mục 6 |
 | Wall 1 · CR/PS | Hiện hoặc ẩn hai mức chính | Cộng dồn GEX từng strike từ 09:30 tới cột đang xem, theo cột của khung đang mở. CR là strike dương nhất, PS là strike âm nhất | Quy tắc 5m: 234/234 cột. 1m: xem mục 5 |
 | Wall 2, Wall 3 | Hiện hoặc ẩn mức hạng 2, 3 | Các hạng kế tiếp của cùng bảng cộng dồn, bỏ strike nằm sát (±1) một mức đã chọn | Quy tắc 1m, so với nhãn đọc từ Replay, 153 đến 164 lượt mỗi loại: call 2 là 95,6%, call 3 là 97,4%, put 2 là 98,2%, put 3 là 98,7%. 5m chưa chấm |
 | Flip | Hiện hoặc ẩn đường tím và nhãn GAMMA FLIP | Chỗ GEX cộng dồn đổi dấu, gần giá đóng của cột nhất, xét cả hai chiều. Số hiện ra = (3 × cột này + 2 × cột trước + 1 × cột trước nữa) / 6. Để trống khi chỗ đổi dấu cách giá quá 0,684%. Khung 1m còn một quy tắc giữ, xem mục 5 | Quy tắc 5m: 198/200 cột có số. 1m: xem mục 5 |
 | GWAP | Đường trắng, mặc định tắt | Giá trung bình theo gamma × khối lượng từng hợp đồng | GWAP thật không vẽ được: trtrade1 không có khối lượng từng hợp đồng. Khi bật, tool vẽ "GWAP est." ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm |
-| Ước lượng khối lượng | Nút ở Settings, mục Estimate, bật sẵn từ 26/12/2026 (người dùng chọn). Khi bật, tên mức có thêm "est." | CR, PS, wall 2, 3, flip tính thêm khối lượng 0DTE suy từ đường giá (`volume_est`) | **Chưa đạt 90%.** Chỉ QQQ. Khung 1m, 13 phiên 08 tới 24/12: CR 76, PS 77, flip 77% (tắt: 68, 71, 49%), đo bằng `python tools/nghiem_thu.py heat`. Put wall chỉ dùng ước lượng khi trtrade1 không có phần kỳ xa (mục 6). Lưới GEX đổi theo nút, lưới DEX, VEX, CHEX và thẻ Gamma regime thì không. Nhân thêm phần ước lượng 1,5 đến 3 lần đều kém hơn (24/12) |
+| Ước lượng khối lượng | Nút ở Settings, mục Estimate, bật sẵn từ 26/12/2026 (người dùng chọn). Khi bật, tên mức có thêm "est." | CR, PS, wall 2, 3, flip tính thêm khối lượng 0DTE suy từ đường giá (`volume_est`) | **Chưa đạt 90%.** Chỉ QQQ. Khung 1m, 13 phiên 08 tới 24/12: CR 76, PS 77, flip 77% (tắt: 68, 71, 49%), đo bằng `python tools/nghiem_thu.py heat`. Put wall chỉ dùng ước lượng khi trtrade1 không có phần kỳ xa (mục 6). Lưới của cả bốn greek đổi theo nút, thẻ Gamma regime thì không. DEX, VEX, CHEX: xem cuối mục 6. Nhân thêm phần ước lượng 1,5 đến 3 lần đều kém hơn (24/12) |
 | All, None | Bật hoặc tắt cả năm nút trên | Không có phép tính | Đạt |
 
 Hộp này **không có** nút chọn kỳ hạn. Mọi thay đổi trừ Greek hiện ngay trên chart khi hộp còn mở; Greek đổi sau Ok. Cancel hoặc Esc trả về cũ, nút × giữ thay đổi như Ok (đọc trên mẫu 26/12/2026).
@@ -111,7 +111,7 @@ mẫu để nó đúng trên đường của mình và đè lên nhãn mờ.
 
 - **Quy tắc mức đúng cả ở M1.** Áp lên lưới M1 của Quantdecay, 10 phiên QQQ 08 đến 21/12, 3.900 phút, so với số đọc từ Replay của họ:
   CR 97,7%, PS 99,4%.
-- **Flip ở M1 có thêm quy tắc giữ.** Flip chỉ nhảy sang chỗ đổi dấu khác khi chỗ đó gần giá đóng hơn đủ 3 cột liền; chỗ đang theo biến mất thì
+- **Flip ở M1 có thêm quy tắc giữ.** Flip chỉ nhảy sang chỗ đổi dấu khác khi chỗ đó gần giá đóng hơn đủ 3 cột liền; chỗ đang theo biến mất, hoặc ra ngoài 0,684% quanh giá (thêm 26/12/2026), thì
   nhảy ngay. Khớp 98,6% số phút (sai số 0,25), từng phiên từ 96,2%. Quy tắc tìm ra khi nhìn phiên 11 và 16/12; 8 phiên còn lại đạt 98,5%. Cách cũ,
   luôn lấy chỗ gần nhất, chỉ đạt 91,8%. Khung 5m thì chờ 1 cột, tức như cách cũ (16, 18, 21/12: 234/234 cột). Khung 2m, 3m và mã khác QQQ: **chưa đo**.
   Trên ô tính từ trtrade1, flip M1 mới từ 49,5% lên 52,8%, **chưa đạt 95%**. Quy tắc này vào server và
@@ -206,6 +206,36 @@ Cả ba mức cùng trên 80% chỉ có ở 2 trên 13 phiên: 10 và 14/12. B�
 - Hai tín hiệu mới từ trtrade1 đã thử ngày 25/12 và bỏ: OI từng hợp đồng đổi qua đêm (tương quan với phần còn sai 0,01) và IV từng strike lệch hay rung so với
   strike bên cạnh (-0,06 và -0,08, đổi dấu theo phiên).
 - Hiệu chỉnh strike bội số 5 đã bỏ khỏi Heat Tracker ngày 22/12: bật thì chỉ còn 65,8 / 54,7 / 39,6%. Bảng Exposure vẫn dùng vì ở đó nó làm lệch ít hơn.
+
+### DEX, VEX, CHEX (26/12/2026)
+
+Đọc Replay khung 1m của mẫu ở mọi phiên từ 02/11 tới 24/12/2026: 38 phiên, bốn greek, đủ mọi phút.
+
+**Quy tắc mức đúng.** Chạy hàm mức của server trên lưới của mẫu, so với CR, PS, flip trong chú giải lúc 12:00: 455/456 số trùng. Sai một: flip của CHEX ngày 20/11, 627,22 so với 627,51.
+Riêng GEX có thêm mức từng phút của mẫu ở 11 phiên chưa từng dùng, 20/11 tới 07/12 (4.290 phút): CR 4289/4290, PS 4290/4290, wall 2 và 3 trùng 15.607/15.608, flip 99,07%.
+
+**Ô: mỗi hợp đồng có khớp lệnh trong cột được cộng đúng một lần.** So khung 5m với 1m ở GEX 16, 18, 21/12: ô chỉ một phút có khớp thì ô 5m bằng ô phút đó (tỉ số 1,00); ô sát giá, cả năm phút đều khớp, thì ô 5m bằng 1/5 tổng năm phút (0,20 tới 0,21).
+Cách cũ của tool cộng mọi hợp đồng theo OI, nên put trong tiền lấn át DEX.
+
+**Bản ước lượng** (`server/heat_greek.py`): ô = greek × (OI + khối lượng ước lượng) × xác suất hợp đồng có khớp trong cột. Xác suất tính từ khoảng cách tới giá, trong hay ngoài tiền, kỳ hạn, OI, strike tròn 5, 10, 50, 100 và giờ trong phiên. 30 hằng số, dò trên 7 phiên 08, 10, 15, 16, 18, 22, 24/12.
+Tắt nút thì tool vẫn dùng cách cũ, chỉ từ OI.
+
+Tool so với mẫu, mọi phút, khung 1m, 6 phiên không dùng để dò (09, 11, 14, 17, 21, 23/12; 2.340 phút):
+
+| Greek | CR tắt → bật | PS tắt → bật | Flip tắt → bật | Wall 2, 3 khi bật |
+|---|---|---|---|---|
+| DEX | 6 → 49% | 28 → 47% | 51 → 84% | 14 tới 29% |
+| VEX | 77 → 63% | 24 → 55% | 55 → 49% | 53 tới 72% |
+| CHEX | 70 → 70% | 87 → 88% | 31 → 64% | 52 tới 57% |
+
+Cả 13 phiên (4.890 phút, gồm phiên đã dò), khi bật: DEX 65,3 / 61,4 / 80,1%, VEX 79,6 / 63,8 / 56,6%, CHEX 74,7 / 87,4 / 70,5%.
+
+- **Chưa mục nào đạt 90%. CR và flip của VEX kém hơn cách cũ** trên 6 phiên để riêng; giữ một công thức chung cho cả ba greek chứ không chọn từng mức theo kết quả chấm.
+- 6 phiên để riêng đã bị xem kết quả ba lần trong lúc dựng công thức, và danh sách chỗ sai có cả các phiên đó. Lần chọn cuối làm bằng cách chừa từng phiên trong 7 phiên dò, nhưng con số trên vẫn có thể hơi cao so với phiên mới.
+- **Vì sao dừng.** Làm lệch ngẫu nhiên từng strike trên lưới của chính mẫu (38 phiên, bốn greek): lệch 10% thì CR, PS còn trùng 86 tới 93%; lệch 20% còn 75 tới 83%; lệch 30% còn 64 tới 79%. Ô của tool đang lệch trung vị 6 tới 16%, một phần tư số ô lệch quá 17 tới 36%.
+  Muốn qua 90% phải biết hợp đồng nào khớp lệnh và bao nhiêu, trtrade1 không có.
+- trtrade1 không còn số trước 08/12/2026, nên 25 phiên 02/11 tới 07/12 chỉ kiểm được quy tắc mức, không so được tool.
+- Đã thử dùng công thức này cho GEX: 68 / 70 / 69% khi chừa từng phiên, kém bản GEX đang chạy (76 / 77 / 77%), nên GEX giữ nguyên.
 
 ## 7. Chín indicator còn lại: đã đọc nút, chưa đối chiếu từng phút
 

@@ -249,7 +249,7 @@ followTurn(array<float> xs, float s, Hold h, int need) =>
         float stay = na(h.now) ? na : nearest(xs, h.now)
         bool wait = false
         if not na(stay)
-            if math.abs(stay - h.now) <= 1 and near != stay
+            if math.abs(stay - h.now) <= 1 and near != stay and math.abs(stay - s) <= s * FLIP_WINDOW
                 h.run := h.run > 0 and math.abs(near - h.rival) <= 1 ? h.run + 1 : 1
                 wait := h.run < need
         if wait
