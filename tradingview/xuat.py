@@ -7,6 +7,7 @@ sau giờ xuất thì tính tiếp theo giá đóng của chính chart. Nguồn 
 Chạy:  python -m tradingview.xuat QQQ     (chuỗi vào clipboard và data/tradingview/QQQ.txt)
 """
 import datetime as dt
+import json
 import math
 import subprocess
 import sys
@@ -72,18 +73,30 @@ def _widths(frames):
     return np.array([rows[min(good, key=lambda g: abs(g - i))] for i in range(len(rows))])
 
 
+def _rest(ticker, day, exps, until, ks, spot):
+    """Phần kỳ xa theo strike ở giá `spot`, đã nhân FAR_SHARE: Pine cộng nó vào CR, PS, wall 2 và 3 như gex.heat. Không có thì toàn số 0."""
+    far, k, seen = None, (ticker, day), ()
+    while ticker in gex.FAR_TICKERS and far is None and gex._far_at.get(k) != seen:  # mỗi lượt dò vài mốc; hết tiến thì thôi
+        seen = gex._far_at.get(k)
+        far = gex.far_part(ticker, day, exps, until)
+    if not far:
+        return np.zeros(len(ks))
+    return gex.FAR_SHARE * np.interp(ks, far[1], far[2]) * np.isin(ks, far[1]) * (spot / far[0]) ** 2
+
+
 def build(ticker, upto=None):
     """Chuỗi dữ liệu của phiên mới nhất. upto: chỉ dùng số tới phút thứ mấy của phiên (để kiểm thử)."""
-    full, _, _, q = gex._book(ticker, "all")
+    full, exps, _, q = gex._book(ticker, "all")
     full, day = gex._plain(full), q["day"]
     frames, why = gex._frames(ticker, day, day)
     if not frames:
         raise SourceError(f"{ticker} phiên {day}: {why}")
     start = dt.datetime.combine(day, trtrade.OPEN, ET).timestamp()
-    last = int(round((frames[-1][0] - start) / 60))
+    close = 210 if day.isoformat() in EARLY else 390
+    last = min(int(round((frames[-1][0] - start) / 60)), close)  # ngày đóng cửa sớm nguồn vẫn trả thêm vài phút sau giờ đóng
     last = last if upto is None else min(last, upto)
     frames = _minutes(frames, start, last)
-    spot, close = frames[-1][1], 210 if day.isoformat() in EARLY else 390
+    spot = frames[-1][1]
 
     ks = np.unique(np.concatenate([full["k"], *{tuple(f[2]) for f in frames}]))
     ks = gex.nearest_rows(ks, spot, ROWS)
@@ -122,11 +135,14 @@ def build(ticker, upto=None):
     cap = 3e5  # nơi gamma gần 0 thì phép chia cho số rất lớn; chặn lại để lúc giá chạy tới không bị thổi phồng
     zero = np.clip(zero, -cap, cap)
 
+    rest = _rest(ticker, day, exps, when, ks, spot)
+
     # Số nguyên, không ghi dạng 1e+06: str.tonumber của Pine không chắc đọc được dạng đó.
     big = math.ceil(max([1.0, *(np.abs(n).max() for *_, n in far)]))
     big0 = math.ceil(max(1.0, np.abs(zero).max()))
-    head = ["HT1", ticker, day.isoformat(), str(int(start)), str(close), str(last), str(big), str(big0),
-            str(len(ks)), str(len(far)), f"{q['want'] - q['gone'] - q['wait']}/{q['want']}"]
+    big1 = math.ceil(np.abs(rest).max())  # 0: không có phần kỳ xa
+    head = ["HT2", ticker, day.isoformat(), str(int(start)), str(close), str(last), str(big), str(big0),
+            str(len(ks)), str(len(far)), f"{q['want'] - q['gone'] - q['wait']}/{q['want']}", str(big1)]
     parts = [",".join(head),
              _put(np.rint(ks * 100), 3),
              _put([f[1] * 100 for f in frames], 3),
@@ -134,17 +150,34 @@ def build(ticker, upto=None):
              _signed(zero, big0),
              ",".join(f"{d}:{a:.5f}" for d, a, *_ in far),
              "".join(_logs(iv, IV_LO, IV_HI) for _, _, iv, _ in far),
-             "".join(_signed(n, big) for *_, n in far)]
+             "".join(_signed(n, big) for *_, n in far),
+             _signed(rest, max(big1, 1))]
     text = "|".join(parts)
     if len(text) > LIMIT:
         raise SourceError(f"Chuỗi dài {len(text)} ký tự, quá giới hạn {LIMIT} của Pine")
     return text
 
 
+def _far_file(ticker, save=False):
+    """Phần kỳ xa đứng yên cả phiên mà hỏi lại mất nửa phút, nên giữ bản của phiên gần nhất trên đĩa cho lần xuất sau."""
+    f = OUT / f"ky-xa-{ticker}.json"
+    if save:
+        for (t, day), (s, ks, net) in gex._far.items():
+            if t == ticker:
+                f.write_text(json.dumps([day.isoformat(), s, ks.tolist(), net.tolist()]), encoding="ascii")
+    elif f.exists():
+        try:
+            day, s, ks, net = json.loads(f.read_text(encoding="ascii"))
+            gex._far[ticker, dt.date.fromisoformat(day)] = s, np.array(ks), np.array(net)
+        except (ValueError, TypeError):  # file hỏng: bỏ qua, hỏi lại nguồn
+            pass
+
+
 def main():
     for s in (sys.stdout, sys.stderr):
         s.reconfigure(encoding="utf-8")
     ticker = (sys.argv[1] if len(sys.argv) > 1 else "QQQ").upper()
+    _far_file(ticker)
     try:
         text = build(ticker)
     except SourceError as e:
@@ -152,9 +185,12 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     f = OUT / f"{ticker}.txt"
     f.write_text(text, encoding="ascii")
+    _far_file(ticker, save=True)
     h = text.split("|", 1)[0].split(",")
     done = dt.datetime.fromtimestamp(int(h[3]) + 60 * int(h[5]), ET)
     print(f"{ticker} phiên {h[2]}, số tới {done:%H:%M} giờ New York, {h[10]} kỳ hạn, {len(text)} ký tự. Đã lưu {f}")
+    if ticker in gex.FAR_TICKERS and h[11] == "0":
+        print(gex.NO_FAR)
     if sys.platform == "win32" and subprocess.run("clip", input=text.encode("ascii"), check=False).returncode == 0:
         print("Đã chép vào clipboard. Trong TradingView: Settings của indicator, ô 'Dữ liệu option', Ctrl+A rồi Ctrl+V.")
 

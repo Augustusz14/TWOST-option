@@ -29,6 +29,7 @@ export function eodLevels(e, style = EOD) {
 // Độ đậm của hộp là tự chọn: chưa thấy mẫu bật Boxes.
 export function drawEod(ctx, e, view, { convert = (p) => p, style = EOD, part = "" } = {}) {
   const S = { ...EOD, ...style }, said = [], tags = [];
+  if (!S.zero && !S.ranks && !S.lines && !S.boxes) return tags; // mẫu bấm None thì mất cả nhãn và ô giá, dù CR, PS mọi kỳ không thuộc nút nào (đọc 26/12/2026)
   clip(ctx, view);
   const seen = eodLevels(e, S).map((l) => ({ ...l, y: view.yOf(convert(l.price)) })).filter((l) => l.y != null && l.y >= view.top && l.y <= view.bottom);
   // Hộp và đường vẽ trước hết thảy, để không đè lên nhãn. Vẽ đúng thứ tự: ở 660 nói trên, mẫu cho đường xám liền của hạng nằm trên nét đứt của PS 0DTE.
@@ -40,11 +41,12 @@ export function drawEod(ctx, e, view, { convert = (p) => p, style = EOD, part = 
     if (S.lines) rule(ctx, view.left, view.right, Math.round(l.y - 0.5) + 0.5, l.color, 1, l.dash ? [5, 4] : []);
   }
   if (part !== "lines") for (const l of seen) {
-    ctx.font = '500 11px "Hanken Grotesk",system-ui,sans-serif';
+    const k = view.k || 1, tall = 16 * k; // cỡ 1: chữ 11 px, ô cao 16 như mẫu
+    ctx.font = `500 ${11 * k}px "Hanken Grotesk",system-ui,sans-serif`;
     const w = ctx.measureText(l.name).width + 10, y = Math.round(l.y - 0.5) + 0.5;
     let x = view.right - 7;
-    for (const q of said.filter((q) => Math.abs(q.y - y) < 16).sort((a, b) => b.x - a.x)) if (x - w < q.x + q.w + 4 && x > q.x - 4) x = q.x - 4;
-    ctx.fillStyle = COLORS.bg; ctx.fillRect(x - w, y - 8, w, 16);
+    for (const q of said.filter((q) => Math.abs(q.y - y) < tall).sort((a, b) => b.x - a.x)) if (x - w < q.x + q.w + 4 && x > q.x - 4) x = q.x - 4;
+    ctx.fillStyle = COLORS.bg; ctx.fillRect(x - w, y - tall / 2, w, tall);
     ctx.fillStyle = l.color; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(l.name, x - w + 5, y);
     if (!l.plain && !tags.some((t) => t.price === l.price)) tags.push({ price: l.price, value: convert(l.price), color: l.color, tag: true });
     said.push({ y, x: x - w, w });

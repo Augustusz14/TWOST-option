@@ -2,6 +2,8 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "volatility", "runtimeExecutable": "python", "runtimeArgs": ["-m", "server.app"], "port": 8765 },
-    { "name": "layout", "runtimeExecutable": "python", "runtimeArgs": ["-m", "tools.dev_layout"], "port": 8766, "url": "http://127.0.0.1:8766" }
+    { "name": "layout", "runtimeExecutable": "python", "runtimeArgs": ["-m", "tools.dev_layout"], "port": 8766, "url": "http://127.0.0.1:8766" },
+    { "name": "snapshot", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8771", "--bind", "127.0.0.1", "--directory", "data/snapshot"], "port": 8771 },
+    { "name": "pages", "runtimeExecutable": "python", "runtimeArgs": ["-m", "tools.dev_pages"], "port": 8772, "url": "http://127.0.0.1:8772" }
   ]
 }

@@ -16,7 +16,10 @@ SESSION_MIN = 390
 EXPIRY_HOUR = 17  # giờ New York dùng để tính thời gian tới đáo hạn, suy từ số Quantdecay (docs/suy-nguoc-cong-thuc.md)
 HV_WINDOWS = (10, 20, 30)
 HRV_SESSIONS = 30
+ARV_RETURNS = 5
 RATE = 0.04  # lãi suất để quy spot ra forward; khớp nhất với greek trtrade1 kỳ 10 ngày đo 22/12/2026 (0,036–0,045)
+AFTER = ("16:45", "16:30", "16:14"), ("13:45", "13:30", "13:14")  # mốc hỏi mặt IV sau khi quyền chọn ngừng khớp (16:15; ngày đóng sớm 13:15)
+SIDE = 6  # số strike mỗi phía của giá dùng để đọc IV ATM và kiểm chỗ hở giữa put và call
 
 
 # ---------- Tiện ích ----------
@@ -72,20 +75,58 @@ def rank(values, lookback):
 
 
 # ---------- Ảnh chụp mặt IV ----------
+def _sides(ks, iv, at):
+    """(IV phía put, IV phía call) đọc tại giá `at`, mỗi phía một đường thẳng qua SIDE strike gần nhất. None khi thiếu strike."""
+    put, call = ks < at, ks >= at
+    if put.sum() < 4 or call.sum() < 4:
+        return None
+    return tuple(float(np.polyval(np.polyfit(ks[m][cut], iv[m][cut], 1), at)) for m, cut in ((put, slice(-SIDE, None)), (call, slice(SIDE))))
+
+
+def level_forward(ks, iv, spot, t):
+    """(forward, IV) sau khi khép chỗ hở giữa phía put và phía call ở giá hiện tại. trtrade1 giải IV với forward = giá x e^(rt), không trừ
+    cổ tức, nên put bị cao, call bị thấp: trước 21/12/2026 mọi kỳ từ 21/12 trở đi hở như forward thừa khoảng 1,2 USD, từ phiên 21/12
+    thì hết hở. Giữ nguyên giá quyền chọn, dời forward tới khi hai phía gặp nhau. Thiếu strike hay dời quá 1% giá thì trả số gốc."""
+    f0 = f = spot * math.exp(RATE * t)
+    call, now = ks >= spot, iv
+    price = px.black_price(f0, ks, t, iv, call)
+    for _ in range(5):
+        ok = np.isfinite(now)
+        two = _sides(ks[ok], now[ok], spot)
+        if not two:
+            return f0, iv
+        gap = two[1] - two[0]
+        if abs(gap) < 2e-4:
+            break
+        f += gap * spot * math.sqrt(t / (2 * math.pi))  # vega ở giá: 1 điểm IV hở ứng với ngần này USD của forward
+        if abs(f - f0) > spot * 0.01:
+            return f0, iv
+        now = px.implied_vol(price, f, ks, t, call)
+    return f, now
+
+
 def _expiry(exp, ks, iv, spot, at, atm):
-    """Số của một kỳ hạn từ IV từng strike của trtrade1. atm là IV ATM họ công bố."""
+    """Số của một kỳ hạn từ IV từng strike của trtrade1. IV ATM là trung bình phía put và phía call đọc tại giá, như mẫu; `atm` là số
+    họ công bố, chỉ dùng khi thiếu strike."""
     t = years_to(exp, at)
     if len(ks) < 5 or t <= 60 / YEAR_S:
         return None
-    f = spot * math.exp(RATE * t)
-    atm = atm or float(np.interp(f, ks, iv))
+    f0 = spot * math.exp(RATE * t)
+    atm = atm or float(np.interp(spot, ks, iv))
+    keep = np.isfinite(iv) & (iv > px.IV_MIN) & (np.abs(np.log(ks / f0)) <= 6 * atm * math.sqrt(t))
+    ks, iv = ks[keep], iv[keep]
+    if len(ks) < 5:
+        return None
+    f, iv = level_forward(ks, iv, spot, t)
+    keep = np.isfinite(iv)
+    ks, iv = ks[keep], iv[keep]
+    two = _sides(ks, iv, spot)
+    atm = sum(two) / 2 if two else atm
     x = np.log(ks / f) / (atm * math.sqrt(t))
-    keep = np.isfinite(iv) & (np.abs(x) <= 6)
-    ks, x, iv = ks[keep], x[keep], iv[keep]
     return {
         "exp": exp.isoformat(), "dte": (exp - at.date()).days, "t": _r(t, 6),
         "forward": _r(f, 2), "atm_iv": _r(atm), **_smile(ks, x, iv, f, t, atm),
-        "strikes": _list(ks, 2), "iv": _list(iv), "side": ["C" if k >= f else "P" for k in ks],
+        "strikes": _list(ks, 2), "iv": _list(iv), "side": ["C" if k >= spot else "P" for k in ks],
         "volume": None, "oi": None, "premium": None,
     }
 
@@ -109,20 +150,40 @@ def _smile(ks, x, iv, f, t, atm):
     out["smile_points"] = [[_r(a, 3), _r(b)] for a, b in zip(pos, iv) if 0.02 <= a <= 0.98]
     out["fit_error"] = _r(err, 2)
     out["fit_ok"] = bool(math.isfinite(err) and err <= 0.3 + 4 * atm)
-    order = np.maximum.accumulate(pos)
+    # RR và BF đọc trên đường cong đã khớp, không đọc từng điểm: kỳ từ 4 ngày, 10 phiên, BF lệch không quá 0,25 ở 71% so với 64%
+    fine = np.linspace(x[core].min(), x[core].max(), 401)
+    fit = np.polyval(coef, fine)
+    order = np.maximum.accumulate(1 - px.black_delta(f, f * np.exp(fine * atm * math.sqrt(t)), t, np.maximum(fit, px.IV_MIN), True))
     if order[0] <= 0.25 and order[-1] >= 0.75:
-        ivp25, ivc25 = np.interp([0.25, 0.75], order, iv)
+        ivp25, ivc25 = np.interp([0.25, 0.75], order, fit)
         out["rr25"] = _r((ivc25 - ivp25) * 100, 2)
         out["bf25"] = _r(((ivc25 + ivp25) / 2 - atm) * 100, 2)
     return out
 
 
-def snapshot(ticker, max_expiries=18):
-    day = trtrade.session_day(ticker)
+def close_surface(ticker, day):
+    """Mặt IV của phiên đã đóng cửa. Mẫu chụp SAU khi quyền chọn ngừng khớp lúc 16:15, không phải 15:59: ba phiên 17, 18, 21/12/2026, kỳ từ
+    4 ngày, IV ATM của bản 16:45 lệch không quá 0,5 điểm ở 38/38 kỳ. Nguồn không còn bản đó thì lùi dần về bản sớm hơn."""
+    early = day.isoformat() in EARLY
+    now = dt.datetime.now(ET)
+    for minute in AFTER[early]:
+        if trtrade.over(day) or f"{now:%H:%M}" > minute:
+            try:
+                return trtrade.surface(ticker, day, minute)
+            except SourceError:
+                continue
+    return trtrade.session_surface(ticker, day)
+
+
+def snapshot(ticker, max_expiries=18, day=None):
+    """Mọi thẻ dựng từ mặt IV. `day` bỏ trống: phiên mới nhất; có ngày: số cuối phiên đó (tools/compare_month.py)."""
+    day = day or trtrade.session_day(ticker)
     v = trtrade.session_surface(ticker, day)
-    at, spot = et(v["time"]), v["spot"]
     # Kỳ đáo hạn đúng ngày phiên chỉ còn nghĩa khi đang trong phiên.
-    closed = at.time() >= dt.time(15, 50)
+    closed = et(v["time"]).time() >= iv_until(day)
+    if closed:
+        v = close_surface(ticker, day)
+    at, spot = et(v["time"]), v["spot"]
     exps = [_expiry(e, ks, iv, spot, at, v["atm"].get(e)) for e, (ks, iv) in v["points"].items() if e > day or not closed]
     exps = [x for x in exps if x][:max_expiries]
     if not exps:
@@ -145,12 +206,12 @@ def fixed_iv(ticker, day):
     if not old:
         return None
     try:
-        s = trtrade.session_surface(ticker, old[-1])
+        s = close_surface(ticker, old[-1])
     except SourceError:
         return None
     e = next((x for x in s["points"] if x >= day), None)
-    iv = e and (s["atm"].get(e) or float(np.interp(s["spot"], *s["points"][e])))
-    return (iv, e.isoformat(), f"cuối phiên {old[-1]:%d/%m/%Y}") if iv else None
+    got = e and _expiry(e, *s["points"][e], s["spot"], et(s["time"]), s["atm"].get(e))
+    return (got["atm_iv"], e.isoformat(), f"cuối phiên {old[-1]:%d/%m/%Y}") if got else None
 
 
 def _moves(ticker, day, live, front, exp):
@@ -200,11 +261,12 @@ def expected_move(ticker, iv, day, at_open=False):
 # ---------- Trong phiên ----------
 def frame_iv(frame, exp):
     """IV ATM 0DTE suy từ một khung greek: với cùng một hợp đồng, DEX/GEX chỉ phụ thuộc d1 và sigma*căn(t), nên tìm được
-    sigma mà không cần OI. Trung vị của call và put ở 2 strike gần giá nhất."""
+    sigma mà không cần OI. Trung bình call và put ở strike gần giá nhất; strike đó thiếu số thì lấy strike kế tiếp."""
     when, s, ks, tab = frame[:4]
     t = years_to(exp, et(when))
-    sds, out = np.linspace(2e-4, 0.12, 3000), []
-    for i in np.argsort(np.abs(ks - s))[:2]:
+    sds = np.linspace(2e-4, 0.12, 3000)
+    for i in np.argsort(np.abs(ks - s), kind="stable")[:2]:
+        out = []
         d1 = np.log(s / ks[i]) / sds + sds / 2
         pdf = np.exp(-0.5 * d1 * d1) / math.sqrt(2 * math.pi)
         for c in (0, 1):
@@ -216,7 +278,9 @@ def frame_iv(frame, exp):
             j = int(np.argmin(err))
             if err[j] < 0.02 and 0 < j < len(sds) - 1:
                 out.append(sds[j] / math.sqrt(t))
-    return float(np.median(out)) if out else math.nan
+        if out:
+            return float(np.mean(out))
+    return math.nan
 
 
 def iv_until(day):
@@ -225,27 +289,34 @@ def iv_until(day):
     return dt.time(12, 50) if day.isoformat() in EARLY else dt.time(15, 50)
 
 
-def intraday(ticker, which=0, minutes=5):
-    """IV ATM 0DTE từng nến, RV thường niên 30 phút. Premium để trống vì nguồn không có khối lượng."""
-    day = trtrade.session_day(ticker)
-    pts = trtrade.spots(ticker, day)
+def arv(prices):
+    """Vol thực tế của nến, thường niên: căn(tổng bình phương ARV_RETURNS lợi suất 1 phút cuối / (ARV_RETURNS + 1) x 252 x 390). Tính trên
+    giá từng phút của chính Quantdecay thì khớp 44/44 mốc khung 5 phút, 11 phiên 07-21/12/2026, lệch lớn nhất 0,2 điểm."""
+    r = np.diff(np.log(np.asarray(prices, float)[-ARV_RETURNS - 1:]))
+    return math.sqrt(float(np.sum(r * r)) / (ARV_RETURNS + 1) * 252 * SESSION_MIN) if len(r) == ARV_RETURNS else math.nan
+
+
+def intraday(ticker, which=0, minutes=5, day=None):
+    """IV ATM 0DTE và vol thực tế của từng nến. Số của trtrade1 ghi ở phút m là lúc phút m bắt đầu, nên nến t đóng ở khung t + `minutes`:
+    lấy khung đó thì giá trùng giá của mẫu (lệch trung vị 0,03 điểm; khung trước đó 0,24). Premium để trống vì nguồn không có khối lượng."""
+    day = day or trtrade.session_day(ticker)
+    pts = trtrade.held(trtrade.spots(ticker, day))[0]
     if len(pts) < 3:
         raise SourceError("Phiên hôm nay chưa có đủ số")
     step, note = minutes * 60, "trtrade1 không có khối lượng từng hợp đồng, nên không có dòng premium"
+    bar = lambda t: max((t - 60) // step * step, pts[0][0] // step * step)  # nến mà khung ghi lúc t đóng lại
     ivs = {}
     if which == 0:
         for f in trtrade.frames(ticker, day):
             if et(f[0]).time() <= iv_until(day):
-                ivs[f[0] // step * step] = f  # khung cuối của mỗi nến
+                ivs[bar(f[0])] = f  # khung cuối của mỗi nến
         ivs = {t: frame_iv(f, day) for t, f in ivs.items()}
     else:
         note += "; IV từng nến chỉ có cho 0DTE"
-    price, arv = {t // step * step: p for t, p in pts}, {}
-    logs = np.diff(np.log([p for _, p in pts]))
-    for i in range(5, len(logs) + 1):
-        w = logs[max(0, i - 30):i]
-        arv[pts[i][0] // step * step] = float(np.sqrt(np.mean(w ** 2) * 252 * SESSION_MIN))
-    rows = [[t, _r(price[t], 2), _r(ivs.get(t, math.nan)), _r(arv.get(t, math.nan)), None, None, None] for t in sorted(price)]
+    price, real, flat = {}, {}, [p for _, p in pts]
+    for i, (t, p) in enumerate(pts):
+        price[bar(t)], real[bar(t)] = p, arv(flat[:i + 1])
+    rows = [[t, _r(price[t], 2), _r(ivs.get(t, math.nan)), _r(real[t]), None, None, None] for t in sorted(price)]
     exps = [e for e in trtrade.session_surface(ticker, day)["points"] if e >= day]
     e = exps[min(which, len(exps) - 1)]
     return {"ticker": ticker, "exp": e.isoformat(), "dte": (e - day).days, "minutes": minutes, "strikes": [], "flow_strikes": 0,

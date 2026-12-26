@@ -56,6 +56,13 @@ EST_NOTES = {"all": f"QQQ, All expiries: {_EST}" + _SCORE.format("16 lượt tro
              "0dte": f"QQQ, 0DTE: {_EST}" + _SCORE.format("16 lượt trong 2 ngày", "6/16", "4/16", "10/16", "6/16")}
 CLOSED_NOTE = ("Số lúc phiên đã đóng cửa chưa đạt 95% so với Quantdecay: từng kỳ hạn của QQQ, 42 bảng của bốn phiên để riêng, Call Resistance 36, "
                "Put Support 36, Gamma Flip 33, Gamma Wall 35")
+# Bảng Exposure đầu phiên của Replay (at_open), chấm chính hàm đó với bảng mẫu đọc lúc 09:31, QQQ, 10 phiên 09 tới 23/12/2026 (bỏ 21/12: mẫu ghi trúng bảng cũ).
+# Bảy phiên có mặt IV buổi sáng khớp hơn ba phiên phải dùng IV cuối phiên trước: All 79% và 42%, kỳ sau 0DTE 92% và 87%.
+_OPEN = "So với bảng Replay của Quantdecay, QQQ {}, 10 phiên 09 tới 23/12/2026: khớp {}. Call Resistance {}, Put Support {}, Gamma Flip {}, Gamma Wall và peak {}"
+OPEN_NOTES = {("QQQ", "all"): _OPEN.format("All expiries", "68%", "10/10", "4/10", "8/10", "5/10"),
+              ("QQQ", "0dte"): _OPEN.format("0DTE", "67%", "5/9", "6/9", "8/9", "5/9"),
+              ("QQQ", "near"): _OPEN.format("kỳ 1 đến 7 ngày, 47 bảng", "89%", "42/47", "41/47", "44/47", "41/47"),
+              ("QQQ", "far"): _OPEN.format("kỳ từ 8 ngày, 47 bảng", "92%", "44/47", "45/47", "40/47", "44/47")}
 GREEK_NOTE = "DEX, VEX, CHEX: chưa đạt 95% so với Quantdecay. Mới có 12 bảng Exposure để so (21 và 23/12/2026)"
 INTERVALS = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "D": "D", "W": "W"}
 
@@ -495,14 +502,21 @@ def _past(ticker, greek, exp, day):
         except ValueError:
             raise ValueError("exp phải là all hoặc một ngày đáo hạn") from None
 
+    # 08 và 09/12/2026 nguồn đã bỏ: hỏi từng kỳ mất tới một phút rồi vẫn trống, nên lấy ảnh trtrade1 đã lưu của chính ngày đó, như Heat Tracker.
+    gone = gex._dropped(ticker, day)
+    if gone and exp == "all" and day not in cands:
+        cands = [day, *cands]
+
     def get(e):
+        if gone and e != day and not gex._on_disk(ticker, day, when, e):
+            return e, gex._saved(ticker, e, day)
         try:
             return e, trtrade.one_expiry(ticker, e, day, when)
         except SourceError:
-            return e, None
+            return e, gex._own_frame(ticker, day) if gone and e == day else None
 
     with ThreadPoolExecutor(6) as pool:
-        got = [(e, f) for e, f in pool.map(get, cands) if f]
+        got = [(e, f) for e, f in pool.map(get, cands) if f and greek in f[3]]  # ảnh đã lưu chỉ có GEX và DEX: kỳ không có greek này thì không kể là có
     if not got:
         raise SourceError(f"trtrade1 không có số của {ticker} phiên {day}" + ("" if exp == "all" else f", kỳ {exp}"))
     ks = np.unique(np.concatenate([f[2] for _, f in got]))
@@ -523,20 +537,31 @@ def _past(ticker, greek, exp, day):
     call, put = (gc, gp) if greek == "gex" else total(greek)
     zc, zp = total("gex", day)
     yc, yp = (zc, zp) if greek == "gex" else total(greek, day)
-    real = (call != 0) | (put != 0)
-    k, call, put = ks[real], call[real], put[real]
-    mid = int(np.argmin(np.abs(k - spot)))
-    lo = max(0, min(mid - ROWS // 2, len(k) - ROWS))
     note = GREEK_NOTE if greek != "gex" else CLOSED_NOTE if ticker in SECOND else None
     return {
-        "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(spot, 2), "session": day.isoformat(),
+        **_sheet(ticker, greek, exp, day, spot, ks, (gc, gp), (call, put), (zc, zp), (yc, yp)),
         "option_time": when.isoformat(timespec="seconds"), "source": "trtrade1",
-        "source_note": f"Phiên cũ: số trtrade1 lúc {when:%H:%M}; riêng 0DTE chỉ có các strike quanh giá khoảng 5%." + (f" {note}" if note else ""),
+        "source_note": f"Phiên cũ: số trtrade1 lúc {when:%H:%M}{' (nguồn đã bỏ phiên này, lấy ảnh muộn nhất đã lưu của từng kỳ)' if gone else ''}; riêng 0DTE chỉ có các strike quanh giá khoảng 5%." + (f" {note}" if note else ""),
         "match_note": note,
         "adjusted": greek == "gex" and ticker in gex.ROUND_TICKERS,
         "gex_time": et(max(f[0] for _, f in got)).isoformat(timespec="seconds"),
-        "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
         "expiries": [{"exp": e.isoformat(), "dte": (e - day).days} for e, _ in got],
+    }
+
+
+def _sheet(ticker, greek, exp, day, spot, ks, gamma, shown, gamma0, shown0):
+    """Phần số chung của bảng một phiên cũ: các cột quanh giá, các mức, cân bằng. Mỗi cặp là (call, put) theo strike `ks`: GEX và greek đang chọn,
+    rồi hai thứ đó của riêng kỳ đáo hạn ngày `day`."""
+    (gc, gp), (call, put), (zc, zp), (yc, yp) = gamma, shown, gamma0, shown0
+    real = (call != 0) | (put != 0)
+    k, call, put = ks[real], call[real], put[real]
+    if not len(k):
+        raise SourceError(f"trtrade1 không có số {greek.upper()} khác 0 của {ticker} phiên {day}")
+    mid = int(np.argmin(np.abs(k - spot)))
+    lo = max(0, min(mid - ROWS // 2, len(k) - ROWS))
+    return {
+        "ticker": ticker, "greek": greek, "exp": exp, "spot": vol._r(spot, 2), "session": day.isoformat(),
+        "unit": "usd",  # CHEX: số cổ phiếu delta mỗi ngày; mẫu ghi số này kèm "$" (khớp kỳ 23/12)
         "rows": [[vol._r(a, 2), vol._r(b, 0), vol._r(c, 0)] for a, b, c in zip(k[lo:lo + ROWS], call[lo:lo + ROWS], put[lo:lo + ROWS])],
         "levels": _levels(ks, gc + gp, spot), "levels_0dte": _levels(ks, zc + zp, spot) if (zc != 0).any() or (zp != 0).any() else None,
         "greek_levels": greek_levels(k, call + put, spot, greek),
@@ -545,6 +570,71 @@ def _past(ticker, greek, exp, day):
         "front": day.isoformat(), "balance": [vol._r(gc.sum(), 0), vol._r(gp.sum(), 0)],
         "greek_levels_0dte": greek_levels(ks, yc + yp, spot, greek) if (yc != 0).any() or (yp != 0).any() else None,
         "greek_balance": _balance(call[lo:lo + ROWS], put[lo:lo + ROWS]),
+    }
+
+
+def _morning_iv(ticker, day):
+    """Mặt IV đủ kỳ hạn mà nguồn có tới 09:31 của ngày `day`; không có thì None. Không lấy bản muộn hơn: Replay lúc 09:31 chưa biết nó."""
+    for minute in ("09:31", "09:28"):
+        try:
+            got = trtrade.surface(ticker, day, minute)
+        except SourceError as e:
+            if not e.gone:
+                raise
+            continue
+        if len(got["points"]) > 5 and et(got["time"]).date() == day and et(got["time"]).time() < dt.time(9, 32):
+            return got
+    return None
+
+
+def at_open(ticker, greek, exp, day):
+    """Bảng Exposure trong Replay của ngày `day`, từ 09:31 tới hết phiên: OI của phiên liền TRƯỚC, giá và mặt IV đầu phiên `day`.
+    Mẫu đổi bảng đúng một lần mỗi phiên, lúc 09:31, rồi đứng yên tới 17:00 (thử 8 giờ mỗi ngày, 09 tới 23/12/2026); OI sáng cùng ngày chỉ khớp 44-62%
+    (data/ours/exposure-thu/replay). Không dùng gamma thứ hai của lúc phiên mở, cũng như bảng mẫu. Độ khớp: OPEN_NOTES."""
+    if day not in trtrade.sessions(ticker):
+        raise ValueError(f"trtrade1 không có số của {ticker} phiên {day}")
+    prior = max((d for d in trtrade.sessions(ticker) if d < day), default=None)
+    if prior is None:
+        raise SourceError(f"{day} là phiên đầu tiên trtrade1 có số của {ticker}, không có phiên trước để lấy OI")
+    b, exps, _, q = gex._book(ticker, "all", session=prior)
+    prices = trtrade.spots(ticker, day)
+    if not prices:
+        raise SourceError(f"trtrade1 không có giá đầu phiên của {ticker} phiên {day}")
+    spot, when, morning = prices[0][1], dt.datetime.combine(day, dt.time(9, 31), ET), _morning_iv(ticker, day)
+    b = gex._plain(_pick(b, b["exp"] >= day.toordinal()))
+    for e in np.unique(b["exp"]):
+        smile, i = morning and morning["points"].get(dt.date.fromordinal(int(e))), b["exp"] == e
+        if smile:
+            b["iv"][i] = np.interp(b["k"][i], *smile)
+    have = [e for e in exps if (b["exp"] == e.toordinal()).any()]
+    want = _expiry(have, exp)
+    t = gex._years(b["exp"], when)
+    b["ratio"] = np.exp(LIVE_RATE * t)
+    ks, front, one = np.unique(b["k"]), b["exp"] == day.toordinal(), np.ones(len(b["k"]), bool) if want is None else b["exp"] == want.toordinal()
+
+    def total(name, mask):
+        return _split(_pick(b, mask), amounts(name, b, b["oi"], spot, t)[mask], ks)
+
+    shown, shown0 = total(greek, one), total(greek, front)
+    gamma, gamma0 = (shown, shown0) if greek == "gex" else (total("gex", one), total("gex", front))
+    far = gex.far_ready(ticker, prior, exps, dt.datetime.now(ET)) if want is None and greek == "gex" and ticker in gex.FAR_TICKERS else None
+    if far:  # các kỳ nguồn không trả riêng: chỉ có số ròng theo strike, nên phần dương vào chân call, phần âm vào chân put
+        both = np.unique(np.concatenate([ks, far[1]]))
+        wide = lambda pair: tuple(np.bincount(np.searchsorted(both, ks), weights=v, minlength=len(both)) for v in pair)
+        net = np.bincount(np.searchsorted(both, far[1]), weights=far[2] * (spot / far[0]) ** 2, minlength=len(both))
+        c, p = wide(shown)
+        gamma0 = shown0 = wide(shown0)
+        ks, gamma = both, (c + np.maximum(net, 0), p + np.minimum(net, 0))
+        shown = gamma
+    iv = f"IV {et(morning['time']):%H:%M}" if morning else f"IV cuối phiên {prior} (nguồn không có mặt IV sáng {day})"
+    note = OPEN_NOTES.get((ticker, _group(want, day)), f"Chưa có bảng Replay mẫu của {ticker} để so") if greek == "gex" else GREEK_NOTE
+    lack = "trtrade1 chưa trả số gộp các kỳ xa của phiên trước nên All thiếu các kỳ đó" if want is None and greek == "gex" and not far else None
+    return {
+        **_sheet(ticker, greek, exp if want else "all", day, spot, ks, gamma, shown, gamma0, shown0),
+        "option_time": when.isoformat(timespec="seconds"), "gex_time": when.isoformat(timespec="seconds"), "oi_session": prior.isoformat(), "source": "trtrade1",
+        "source_note": "; ".join(x for x in (f"Replay như mẫu: OI phiên {prior}, giá và {iv} ngày {day}, đứng yên cả phiên", lack, note) if x),
+        "match_note": note, "adjusted": False, "est": False, "estimated": False, "estimated_0dte": False,
+        "expiries": [{"exp": e.isoformat(), "dte": (e - day).days} for e in have],
     }
 
 
@@ -567,6 +657,10 @@ def route(path, ticker, q):
         day = _session(ticker, q.get("session", [""])[0].strip())
         past = day is not None and day < dt.datetime.now(ET).date()  # phiên đã đóng thì số không đổi nữa
         est = one("est", "0", ("0", "1")) == "1"
+        if one("replay", "0", ("0", "1")) == "1":  # bảng của Replay; ngày đang xem có thể là phiên mới nhất
+            if day is None:
+                raise ValueError("replay=1 cần kèm session")
+            return ("expo-open", ticker, g, e, day, est), 3600, lambda: dict(at_open(ticker, g, e, day), est=est)
         return ("expo", ticker, g, e, day, est), 3600 if past else 30, lambda: exposure_at(ticker, g, e, day, est)
     if path == "/api/gex/surface":
         k = one("kind", "gex", GREEKS + RAW)

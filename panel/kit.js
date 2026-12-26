@@ -61,7 +61,7 @@ export const icon = {
   bell: I('<path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3zM6.8 14.2h2.4"/>'),
   eye: I('<path d="M1.8 8S4 4 8 4s6.2 4 6.2 4S12 12 8 12 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/>', 1.2),
   up: I('<path d="m4 10 4-4 4 4"/>', 1.5),
-  cross: I('<path d="M8 2v12M2 8h12"/>', 1.2),
+  cross: I('<path d="M8 2.5v11M2.5 8h11"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/>', 1.2),
   line: I('<path d="m3 13 10-10"/><circle cx="3" cy="13" r="1.2"/><circle cx="13" cy="3" r="1.2"/>', 1.2),
   hline: I('<path d="M2 8h12"/><circle cx="8" cy="8" r="1.2"/>', 1.2),
   rect: I('<rect x="3" y="4.5" width="10" height="7"/>', 1.2),
@@ -76,6 +76,26 @@ export const icon = {
   eyeOff: I('<path d="M1.8 8S4 4 8 4s6.2 4 6.2 4S12 12 8 12 1.8 8 1.8 8z"/><path d="m3 13 10-10"/>', 1.2),
   gear: I('<circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/>', 1.2),
   x: I('<path d="m4 4 8 8M12 4l-8 8"/>', 1.3),
+  single: I('<rect x=".8" y="2.6" width="14.4" height="10.8" rx=".8"/>', 1.2),
+  candle: I('<path d="M5 2.5V5M5 11v2.5M11 3.5V6M11 10v2.5"/><rect x="3.5" y="5" width="3" height="6"/><rect x="9.5" y="6" width="3" height="4"/>', 1.1),
+  trend: I('<path d="m2.5 11.5 3.5-4 3 2.5 4.5-6"/>', 1.2),
+  copy: I('<rect x="5.5" y="5.5" width="8" height="8" rx="1.4"/><path d="M3 10.5A1.2 1.2 0 0 1 2.5 9.5V4A1.5 1.5 0 0 1 4 2.5h5.5a1.2 1.2 0 0 1 1 .5"/>', 1.2),
+  panel: I('<rect x="2.5" y="3" width="11" height="10" rx="1"/><path d="M9.8 3v10"/>', 1.2),
+  history: I('<path d="M2.6 6.2A5.6 5.6 0 1 1 2.5 9.3"/><path d="M2.5 2.8v3.5H6M8 5v3.2l2.2 1.3"/>', 1.2),
+  fib: I('<path d="M2.5 3h11M2.5 5.5h11M2.5 8h11M2.5 10.5h11M2.5 13h11"/>', 1.1),
+  long: I('<rect x="2.5" y="3" width="11" height="10" rx="1"/><path d="M2.5 9.2h11"/>', 1.2),
+  frame: I('<rect x="2.8" y="3.8" width="10.4" height="8.4"/><circle cx="2.8" cy="3.8" r="1" fill="currentColor"/><circle cx="13.2" cy="12.2" r="1" fill="currentColor"/>', 1.2),
+  text: I('<path d="M3.5 5V3.2h9V5M8 3.2v9.6M6.2 12.8h3.6"/>', 1.2),
+  magnet: I('<path d="M3.5 2.8v5a4.5 4.5 0 0 0 9 0v-5h-2.7v5a1.8 1.8 0 0 1-3.6 0v-5zM3.5 5.4h2.7M9.8 5.4h2.7"/>', 1.2),
+  unlock: I('<rect x="3.5" y="7.5" width="9" height="6" rx="1"/><path d="M5.5 7.5V5a2.5 2.5 0 0 1 4.9-.7"/>', 1.2),
+  lock: I('<rect x="3.5" y="7.5" width="9" height="6" rx="1"/><path d="M5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5"/>', 1.2),
+  prev: I('<path d="m9.8 3.5-4.5 4.5 4.5 4.5"/>', 1.3),
+  next: I('<path d="m6.2 3.5 4.5 4.5-4.5 4.5"/>', 1.3),
+  first: I('<path d="M3 4v8M8.5 4v8L4 8zM13.5 4v8L9 8z" fill="currentColor"/>', .8),
+  back: I('<path d="M4 3.8v8.4"/><path d="M12 4v8L5.8 8z" fill="currentColor"/>', 1.2),
+  play: I('<path d="M5 3.5v9L12.5 8z" fill="currentColor"/>', .8),
+  pause: I('<path d="M5.5 3.8v8.4M10.5 3.8v8.4"/>', 2.2),
+  step: I('<path d="M12 3.8v8.4"/><path d="M4 4v8l6.2-4z" fill="currentColor"/>', 1.2),
   more: I('<circle cx="3.5" cy="8" r=".6" fill="currentColor"/><circle cx="8" cy="8" r=".6" fill="currentColor"/><circle cx="12.5" cy="8" r=".6" fill="currentColor"/>', 1.4),
 };
 
@@ -88,7 +108,7 @@ function fit(list) {
   const q = list.closest("dialog, .desk"), b = q?.matches(".desk") ? q.getBoundingClientRect() : { left: 0, right: Infinity };
   const lo = Math.max(b.left, 0) + 8, hi = Math.min(b.right, document.documentElement.clientWidth) - 8, r = list.getBoundingClientRect();
   const dx = r.left < lo ? lo - r.left : r.right > hi ? Math.max(hi - r.right, lo - r.left) : 0;
-  if (dx) list.style.transform = `translateX(${Math.round(dx)}px)`;
+  if (dx) list.style.transform = `translateX(${Math.round(dx / (list.currentCSSZoom || 1))}px)`; // menu nằm trong hàng nút có zoom thì px của nó cũng bị phóng
 }
 
 // Phím trong một danh sách menu: mũi tên, Home, End; Escape đóng mà không đóng luôn hộp thoại chứa nó.
@@ -138,12 +158,19 @@ export function actions(label, items, { cls = "act", html = icon.more, key } = {
     e.stopPropagation();
     if (list) return closeMenus();
     closeMenus();
-    // Mục: [chữ, hàm, { sub: dòng mô tả, checked: true/false, disabled }]
-    list = h("div", { class: "list", role: "menu", "aria-label": label }, items().map(([t, fn, o = {}]) => h("button", {
-      type: "button", role: o.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": o.checked == null ? null : String(o.checked), "aria-disabled": o.disabled ? "true" : null, class: o.sub ? "two" : null,
-      onclick: (ev) => { ev.stopPropagation(); if (o.disabled) return; closeMenus(); btn.focus(); fn(); },
-    }, h("span", { text: t }), o.sub ? h("small", { text: o.sub }) : null)));
+    // Mục: [chữ, hàm, { sub: dòng mô tả, checked: true/false, disabled, items: các mục con }]. Mục có items thì mở danh sách con ngay trong menu, dòng đầu quay lại.
+    const row = ([t, fn, o = {}]) => h("button", {
+      type: "button", role: o.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": o.checked == null ? null : String(o.checked), "aria-disabled": o.disabled ? "true" : null, "aria-haspopup": o.items ? "menu" : null, class: o.items ? "sub" : o.sub ? "two" : null,
+      onclick: (ev) => { ev.stopPropagation(); if (o.disabled) return; if (o.items) return into(t, o.items); closeMenus(); btn.focus(); fn(); },
+    }, h("span", { text: t }), o.sub ? h("small", { text: o.sub }) : null);
+    const into = (t, rows) => {
+      list.replaceChildren(h("button", { type: "button", role: "menuitem", class: "up", "aria-label": `Back, ${t}`, onclick: (ev) => { ev.stopPropagation(); list.replaceChildren(...items().map(row)); [...list.children].find((b) => b.textContent === t)?.focus(); } }, h("span", { text: t })), ...rows.map(row));
+      fit(list); list.children[1]?.focus();
+    };
+    list = h("div", { class: "list", role: "menu", "aria-label": label }, items().map(row));
     keys(list, btn);
+    const step = list.onkeydown;
+    list.onkeydown = (ev) => { const go = ev.key === "ArrowRight" ? ev.target.closest?.(".sub") : ev.key === "ArrowLeft" ? list.querySelector(".up") : null; if (go) { ev.preventDefault(); ev.stopPropagation(); go.click(); } else step(ev); };
     box.append(list);
     fit(list);
     btn.setAttribute("aria-expanded", "true");

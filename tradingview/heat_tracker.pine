@@ -30,6 +30,7 @@ const float RATE = 0.04
 const float YEAR = 525600.0         // phút trong một năm
 const float ROOT2PI = 2.5066282746310002
 const float FLIP_WINDOW = 0.00684   // flip để trống khi chỗ đổi dấu cách giá quá mức này
+const int FLIP_HOLD = 3             // phút: flip chỉ nhảy sang chỗ đổi dấu khác khi chỗ đó gần giá hơn đủ ngần này phút liền
 const int ROWS = 120                // số strike vẽ trên lưới
 const int TIERS = 16                // số bậc sáng của mỗi màu
 const int BINS = 400                // ô đếm để xếp hạng: 50 ô mỗi bậc 10, từ 1 nghìn USD
@@ -46,7 +47,7 @@ type Book
     bool ok = false
     string ticker = ""
     string day = ""
-    string cover = ""               // số kỳ hạn có số / cần
+    string cover = ""               // số kỳ hạn có số / cần, và có phần kỳ xa hay không
     int start = 0                   // 09:30 New York, mili giây
     int close = 390                 // số phút của phiên
     int last = 0                    // phút cuối có trong chuỗi
@@ -55,8 +56,14 @@ type Book
     array<float> sd                 // sigma x căn T của 0DTE: phút x nút
     array<float> zero               // hợp đồng ròng 0DTE
     array<Expiry> far
+    array<float> rest               // GEX của phần kỳ xa ở giá phút cuối trong chuỗi, chỉ cộng vào CR, PS, wall 2 và 3
     int row0 = 0                    // strike đầu tiên của lưới
     int rows = 0
+
+type Hold
+    float now = na                  // chỗ đổi dấu flip đang theo
+    float rival = na                // chỗ khác đang gần giá hơn
+    int run = 0                     // rival đã đứng đó bao nhiêu cột liền
 
 type Levels
     array<float> up
@@ -108,8 +115,8 @@ interp(array<float> xs, float scale, array<float> ys, int from, float x) =>
 readBook(string src) =>
     Book d = Book.new()
     array<string> p = str.split(src, "|")
-    array<string> h = p.size() == 8 ? str.split(str.trim(p.get(0)), ",") : array.new<string>()
-    if h.size() == 11 and (h.size() > 0 ? h.get(0) == "HT1" : false)
+    array<string> h = p.size() == 9 ? str.split(str.trim(p.get(0)), ",") : array.new<string>()
+    if h.size() == 12 and (h.size() > 0 ? h.get(0) == "HT2" : false)
         map<string, int> code = map.new<string, int>()
         for i = 0 to 63
             code.put(str.substring(ABC, i, i + 1), i)
@@ -118,7 +125,7 @@ readBook(string src) =>
         d.start := int(str.tonumber(h.get(3))) * 1000
         d.close := int(str.tonumber(h.get(4)))
         d.last := int(str.tonumber(h.get(5)))
-        d.cover := h.get(10)
+        d.cover := h.get(10) + " kỳ hạn" + (h.get(11) == "0" ? "" : " + kỳ xa")
         int n = int(str.tonumber(h.get(8)))
         int ne = int(str.tonumber(h.get(9)))
         d.ks := digits(code, p.get(1), 3)
@@ -129,12 +136,13 @@ readBook(string src) =>
             d.spot.set(i, d.spot.get(i) / 100)
         d.sd := logs(digits(code, p.get(3), 2), 0.0001, 1.5)
         d.zero := signed(digits(code, p.get(4), 3), str.tonumber(h.get(7)))
+        d.rest := signed(digits(code, str.trim(p.get(8)), 3), str.tonumber(h.get(11)))
         d.far := array.new<Expiry>()
         float now = d.spot.last()
         if ne > 0
             array<string> es = str.split(p.get(5), ",")
             array<float> ivs = logs(digits(code, p.get(6), 2), 0.02, 5)
-            array<float> ns = signed(digits(code, str.trim(p.get(7)), 3), str.tonumber(h.get(6)))
+            array<float> ns = signed(digits(code, p.get(7), 3), str.tonumber(h.get(6)))
             for e = 0 to ne - 1
                 array<string> one = str.split(es.get(e), ":")
                 Expiry x = Expiry.new(str.tonumber(one.get(0)), array.new<int>(), array.new<float>(), array.new<float>())
@@ -157,7 +165,7 @@ readBook(string src) =>
                 b -= 1
         d.row0 := a
         d.rows := b - a + 1
-        d.ok := d.ks.size() == n and d.zero.size() == n and d.spot.size() == d.last + 1 and d.sd.size() == (d.last + 1) * ZERO_X.size()
+        d.ok := d.ks.size() == n and d.zero.size() == n and d.rest.size() == n and d.spot.size() == d.last + 1 and d.sd.size() == (d.last + 1) * ZERO_X.size()
     d
 
 // ---------- Tính ----------
@@ -211,20 +219,46 @@ ranked(array<float> ks, array<float> total, float side) =>
         got.push(pick)
     got
 
-// Chỗ GEX cộng dồn đổi dấu gần giá nhất, xét cả hai chiều, bỏ qua strike bằng 0.
-turnOf(array<float> ks, array<float> total, float s) =>
-    float out = na
+// Mọi chỗ GEX cộng dồn đổi dấu, cả hai chiều, bỏ qua strike bằng 0.
+turnsOf(array<float> ks, array<float> total) =>
+    array<float> out = array.new<float>()
     float k0 = na
     float v0 = na
     for [j, v] in total
         if v != 0
             float k = ks.get(j)
             if not na(v0) and v0 * v < 0
-                float x = k0 - v0 * (k - k0) / (v - v0)
-                if na(out) or math.abs(x - s) < math.abs(out - s)
-                    out := x
+                out.push(k0 - v0 * (k - k0) / (v - v0))
             k0 := k
             v0 := v
+    out
+
+nearest(array<float> xs, float goal) =>
+    float out = na
+    for x in xs
+        if na(out) or math.abs(x - goal) < math.abs(out - goal)
+            out := x
+    out
+
+// Chỗ đổi dấu mà flip đang theo. Chỗ khác gần giá hơn phải đứng đó đủ `need` cột liền thì mới nhảy sang; chỗ đang theo biến mất thì
+// nhảy ngay. Cột không có chỗ đổi dấu nào thì trống và vẫn nhớ chỗ cũ.
+followTurn(array<float> xs, float s, Hold h, int need) =>
+    float out = nearest(xs, s)
+    if not na(out)
+        float near = out
+        float stay = na(h.now) ? na : nearest(xs, h.now)
+        bool wait = false
+        if not na(stay)
+            if math.abs(stay - h.now) <= 1 and near != stay
+                h.run := h.run > 0 and math.abs(near - h.rival) <= 1 ? h.run + 1 : 1
+                wait := h.run < need
+        if wait
+            out := stay
+            h.rival := near
+        else
+            h.rival := na
+            h.run := 0
+        h.now := out
     out
 
 // Số flip hiện ra: (3 x cột này + 2 x cột trước + 1 x cột trước nữa) / 6, trống khi chỗ đổi dấu ở xa giá.
@@ -348,12 +382,14 @@ drawGrid(Book d, array<int> xs, array<float> lit, array<polyline> drawn) =>
 // ---------- Chạy ----------
 var Book book = readBook(raw)
 var array<float> total = array.new<float>(book.ok ? book.ks.size() : 0, 0.0)
+var float restSum = 0.0                     // phần kỳ xa đã cộng bao nhiêu lần, mỗi cột nhân (giá / giá phút cuối trong chuỗi)²
 var array<float> turns = array.new<float>()
 var array<int> xs = array.new<int>()        // giờ mở của từng cột
 var array<float> lit = array.new<float>()   // độ sáng: cột x hàng
 var array<int> hist = array.new<int>(BINS, 0)
 var array<polyline> gridDrawn = array.new<polyline>()
 var Levels lv = Levels.new(array.new<float>(), array.new<float>(), na)
+var Hold hold = Hold.new()
 var float flip = na
 var float gwap = na
 var float gwSum = 0.0
@@ -375,9 +411,13 @@ if inside
     array<float> g = netGex(book, live ? m : math.min(int(m), book.last), s, live)
     for [j, v] in g
         total.set(j, total.get(j) + v)
-    lv.up := ranked(book.ks, total, 1)
-    lv.dn := ranked(book.ks, total, -1)
-    lv.turn := turnOf(book.ks, total, s)
+    restSum += math.pow(s / book.spot.last(), 2)
+    array<float> wall = total.copy()
+    for [j, v] in book.rest
+        wall.set(j, wall.get(j) + v * restSum)
+    lv.up := ranked(book.ks, wall, 1)
+    lv.dn := ranked(book.ks, wall, -1)
+    lv.turn := followTurn(turnsOf(book.ks, total), s, hold, math.max(1, int(math.ceil(FLIP_HOLD * 60000 / unitMs))))
     turns.push(lv.turn)
     flip := flipOf(turns, s)
     xs.push(time)
@@ -462,6 +502,6 @@ if barstate.islast
          old ? "Số option của phiên cũ. Chạy lại xuat và dán chuỗi mới." :
          xs.size() == 0 ? "Chart chưa có nến của phiên " + book.day + "." : ""
     if note != "" or onInfo
-        string head = book.ok ? "Heat Tracker " + book.ticker + " · số option tới " + at + " · " + book.cover + " kỳ hạn" : "Heat Tracker"
+        string head = book.ok ? "Heat Tracker " + book.ticker + " · số option tới " + at + " · " + book.cover : "Heat Tracker"
         table.cell(info, 0, 0, head, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_right)
         table.cell(info, 0, 1, note, text_color = color.orange, text_size = size.small, text_halign = text.align_right)

@@ -4,12 +4,15 @@ import json
 import math
 import shutil
 import subprocess
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
-from server import gex, pricing as px, triggers as trg, volatility as vol
+from server import app, gex, pricing as px, triggers as trg, volatility as vol
 from server.base import ET
 
 QD = json.loads((Path(__file__).parent.parent / "data/quantdecay/exposure-2026-12-21.json").read_text(encoding="utf-8"))
@@ -141,6 +144,75 @@ class Compare(unittest.TestCase):
         self.assertAlmostEqual(r["flip"]["mean"], 0.55)
         self.assertAlmostEqual(r["flip"]["near"], 0.5)
 
+    def test_both_blank_is_a_match_one_blank_is_not(self):
+        from tools import compare_month as cm
+        a = {"09:31": {"flip": None}, "09:32": {"flip": None}, "09:33": {"flip": 675.0}, "09:34": {"flip": 1.0}}
+        b = {"09:31": {"flip": None}, "09:32": {"flip": 675.0}, "09:33": {"flip": 675.25}}
+        self.assertAlmostEqual(cm.level_rate(a, b, "flip"), 2 / 3)
+        self.assertIsNone(cm.level_rate(a, {}, "flip"))
+
+    def test_only_numbers_on_both_sides_are_counted(self):
+        from tools import compare_month as cm
+        point = lambda ours, theirs, why=None: cm.Point("RR/BF", "RR25", ours, theirs, .5, why)
+        self.assertTrue(cm.ok(point(20.4, 20.9)))  # đúng bằng ngưỡng vẫn đạt
+        self.assertFalse(cm.ok(point(20.3, 20.9)))
+        self.assertEqual(cm.tally([point(20.4, 20.9), point(1.0, 2.0), point(None, 3.0, "thiếu")])[:2], (1, 2))
+        self.assertIsNone(cm.tally([point(None, 3.0, "thiếu")]))
+
+    def test_a_minute_the_sample_could_not_be_read_is_left_out(self):
+        from tools import compare_month as cm
+        a = {"09:31": {"cr": 740.0, "flip": 735.0}, "09:32": {"cr": None, "flip": None}, "09:33": {"cr": 740.0, "flip": 735.3}}
+        b = {"09:31": {"cr": 740.0, "flip": 735.2}, "09:32": {"cr": 740.0, "flip": None}, "09:33": {"cr": None, "flip": 735.0}}
+        self.assertEqual(cm.level_count(a, b, "cr"), (1, 2))
+        self.assertEqual(cm.level_count(a, b, "flip"), (2, 3))
+
+    def test_levels_file_of_either_side(self):
+        from tools import compare_month as cm
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "x.csv"
+            f.write_text("time_ny,price,cr,cw2,cw3,ps,pw2,pw3,flip,gwap,how\n09:30,740.1,,,,,,,,,\n09:31,\"1,740.5\",745,,,735,,,,,text\n", encoding="utf-8-sig")
+            got = cm.read_levels(f)
+            self.assertEqual(list(got), ["09:31"])
+            self.assertEqual((got["09:31"]["price"], got["09:31"]["cr"], got["09:31"]["flip"], got["09:31"]["cw2"]), (1740.5, 745.0, None, None))
+            f.write_text("gio_ny,gia,cr,cw2,cw3,ps,pw2,pw3,flip\n09:31,740.5,745.0,750.0,,735.0,,,738.25\n", encoding="utf-8")
+            self.assertEqual((cm.read_levels(f)["09:31"]["price"], cm.read_levels(f)["09:31"]["flip"]), (740.5, 738.25))
+            self.assertEqual(cm.read_levels(Path(d) / "khong-co.csv"), {})
+
+    def test_levels_from_the_samples_own_grid(self):
+        """Ô của phút 09:30 cho trạng thái lúc 09:31; cộng dồn, flip chỉ nhảy khi chỗ mới đứng đủ ba phút."""
+        from tools import compare_month as cm
+        ks = np.arange(735.0, 746.0)
+        cells = np.zeros((2, 11))
+        cells[0, 2], cells[0, 8] = -5.0, 9.0
+        cells[1, 1] = -7.0
+        got = cm.walk(ks, np.cumsum(cells, 0), [740.0, 740.5], ["09:30", "09:59"])
+        self.assertEqual(list(got), ["09:31", "10:00"])
+        self.assertEqual([(got[t]["cr"], got[t]["ps"], got[t]["price"]) for t in got], [(743.0, 737.0, 740.0), (743.0, 736.0, 740.5)])
+        self.assertAlmostEqual(got["09:31"]["flip"], 737 + 6 * 5 / 14, places=6)
+
+    def test_verdict_never_hides_a_weak_group(self):
+        from tools import compare_month as cm
+        t = lambda a, b: (a, b, 0.0)
+        self.assertEqual(cm.verdict(None, None, None), "không so được")
+        self.assertEqual(cm.verdict(t(94, 100), t(3, 3), None), "chưa đạt")
+        self.assertEqual(cm.verdict(t(95, 100), t(3, 3), None), "**đạt**")
+        self.assertIn("90%", cm.verdict(t(98, 100), t(9, 10), None))
+        self.assertIn("16:45", cm.verdict(t(90, 100), t(20, 20), t(40, 40)))
+        self.assertEqual(cm.verdict(t(90, 100), t(17, 20), t(40, 40)), "chưa đạt")
+
+    def test_sessions_before_the_source_are_not_scored(self):
+        from tools import compare_month as cm
+        v = lambda x: {"value": x}
+        qd = {"iv_rank": {k: v(1) for k in ("iv", "hrv", "rank")}, "vrp": {k: v(1) for k in ("implied", "realised")},
+              "term_structure": {"points": [{"dte": 1, "iv": v(9)}, {"dte": 4, "iv": v(9)}, {"dte": 5, "iv": v(None)}]},
+              "rr_bf": {"by_expiry": []}, "expected_move": {k: v(1) for k in ("move", "reference")}, "smile": {"atm": v(1), "dte": v(1)},
+              "skew_atm": {"nearest_call_atm": v(1), "nearest_put_atm": v(1)}, "vol_flow": {"at": {"10:00": {"iv": v(1), "arv": v(1), "price": v(1)}}}}
+        points, when = cm.cards("THU", dt.date(2026, 11, 20), qd, dt.date(2026, 12, 8))
+        self.assertIsNone(when)
+        self.assertTrue(all(p.why and p.ours is None for p in points))
+        self.assertEqual([p.item for p in points if p.card == "Term Structure"], ["IV ATM kỳ 1–3 ngày", "IV ATM kỳ từ 4 ngày"])
+
 
 class Frames(unittest.TestCase):
     """Phần OI của trtrade1 ghép với khối lượng (công thức gốc; nguồn hiện tại có khối lượng bằng 0)."""
@@ -240,6 +312,77 @@ class TrTradeOnly(unittest.TestCase):
         for g in ("gex", "dex"):
             tab[g] = tuple(500 * gex.unit(g, {"k": k, "sign": np.full(5, c), "iv": np.full(5, .25), "ratio": np.ones(5)}, 600.2, t) for c in (1.0, -1.0))
         self.assertAlmostEqual(vol.frame_iv((when.timestamp(), 600.2, k, tab), day), .25, places=3)
+
+
+class Volatility(unittest.TestCase):
+    """Các quy tắc suy từ số của mẫu ngày 26/12/2026, xem docs/suy-nguoc-cong-thuc.md."""
+
+    def test_forward_drops_the_dividend(self):
+        """Nguồn giải IV với forward chưa trừ cổ tức: put cao, call thấp. Dời forward thì cả hai phía về lại IV thật."""
+        s, t, div = 677.5, 10 / 365, 1.2
+        ks, f0 = np.arange(640.0, 716.0), s * math.exp(vol.RATE * t)
+        true, call = .16 - .5 * np.log(ks / s), ks >= s
+        shown = px.implied_vol(px.black_price(f0 - div, ks, t, true, call), f0, ks, t, call)
+        put_side, call_side = vol._sides(ks, shown, s)
+        self.assertGreater(put_side - call_side, .02)
+        f, iv = vol.level_forward(ks, shown, s, t)
+        self.assertAlmostEqual(f, f0 - div, delta=.03)
+        np.testing.assert_allclose(iv, true, atol=5e-4)
+        day = dt.date(2026, 12, 31)
+        at = dt.datetime(2026, 12, 21, 17, tzinfo=ET)
+        got = vol._expiry(day, ks, shown, s, at, .3)
+        self.assertAlmostEqual(got["atm_iv"], .16, delta=.001)
+        self.assertAlmostEqual(got["forward"], f0 - div, delta=.04)
+        self.assertLess(got["rr25"], 0)
+        self.assertTrue(got["fit_ok"])
+
+    def test_forward_is_left_alone_when_it_cannot_be_read(self):
+        ks = np.array([660.0, 670, 680, 690, 700])
+        f, iv = vol.level_forward(ks, ks * 0 + .2, 675.0, .05)
+        self.assertAlmostEqual(f, 675 * math.exp(vol.RATE * .05))
+        np.testing.assert_array_equal(iv, ks * 0 + .2)
+
+    def test_arv_matches_the_sample(self):
+        """Giá từng phút đọc trên Replay của mẫu ngày 17/12/2026 từ 12:00 tới 12:05; mẫu ghi ARV 7,9% cho nến 12:00."""
+        self.assertAlmostEqual(vol.arv([663.17, 663.56, 663.47, 663.39, 663.44, 663.48]) * 100, 7.9, delta=.1)
+        self.assertTrue(math.isnan(vol.arv([1.0, 2.0])))
+
+    def test_bar_closes_on_the_next_minute(self):
+        """Khung ghi lúc 10:05 là lúc nến 10:00 đóng. Ngày đóng cửa sớm thì IV 0DTE dừng ở 12:50."""
+        day, t0 = dt.date(2026, 12, 24), dt.datetime(2026, 12, 24, 9, 30, tzinfo=ET).timestamp()
+        pts = [(t0 + 60 * i, 600.0 + i) for i in range(210)]
+        fake = {"spots": lambda t, d: pts, "frames": lambda t, d: [(a, p) for a, p in pts],
+                "session_surface": lambda t, d: {"points": {day: None}}}
+        keep = {k: getattr(vol.trtrade, k) for k in fake}, vol.frame_iv
+        for k, f in fake.items():
+            setattr(vol.trtrade, k, f)
+        vol.frame_iv = lambda f, d: f[1] / 1000
+        try:
+            rows = {r[0]: r for r in vol.intraday("THU", day=day)["rows"]}
+        finally:
+            for k, f in keep[0].items():
+                setattr(vol.trtrade, k, f)
+            vol.frame_iv = keep[1]
+        self.assertEqual(len(rows), 42)
+        self.assertEqual(rows[t0][1:3], [605.0, .605])
+        self.assertEqual(rows[t0 + 1800][1:3], [635.0, .635])
+        self.assertEqual(rows[t0 + 60 * 195][1:3], [800.0, .8])
+        self.assertEqual(rows[t0 + 60 * 200][1:3], [805.0, None])
+
+    def test_closed_session_uses_the_surface_after_options_stop(self):
+        asked = []
+        def surface(ticker, day, minute):
+            asked.append(minute)
+            if minute != "16:14":
+                raise gex.SourceError("trtrade1 báo lỗi 404", gone=True)
+            return "bản 16:14"
+        keep = vol.trtrade.surface
+        vol.trtrade.surface = surface
+        try:
+            self.assertEqual(vol.close_surface("THU", dt.date(2026, 12, 16)), "bản 16:14")
+            self.assertEqual(asked, ["16:45", "16:30", "16:14"])
+        finally:
+            vol.trtrade.surface = keep
 
 
 class ExposureLevels(unittest.TestCase):
@@ -528,10 +671,11 @@ class HeatRules(unittest.TestCase):
         day, prev = dt.date(2026, 12, 22), dt.date(2026, 12, 21)
         t0 = dt.datetime(2026, 12, 22, 9, 30, tzinfo=ET).timestamp()
         pts = [(t0 + 60 * i, 669.19 + .1 * i) for i in range(12)]
-        ks = np.array([660.0, 670.0, 680.0])
-        surf = {"spot": 678.0, "atm": {day: .1818}, "points": {prev: (ks, ks * 0 + .5), day: (ks, ks * 0 + .2)}}
+        ks = np.arange(670.0, 687.0)
+        surf = {"spot": 678.0, "time": dt.datetime(2026, 12, 21, 16, 49, tzinfo=ET).timestamp(), "atm": {day: .3},
+                "points": {prev: (ks, ks * 0 + .5), day: (ks, ks * 0 + .1818)}}
         fake = {"session_day": lambda t: day, "spots": lambda t, d: pts, "sessions": lambda t: [prev, day],
-                "session_surface": lambda t, d: surf, "daily": lambda t: {"2026-12-21": {"iv30": .3}}, "fill_daily": lambda t: None}
+                "surface": lambda t, d=None, m=None: surf, "daily": lambda t: {"2026-12-21": {"iv30": .3}}, "fill_daily": lambda t: None}
         keep = {k: getattr(trg.trtrade, k) for k in fake}
         for k, f in fake.items():
             setattr(trg.trtrade, k, f)
@@ -608,7 +752,7 @@ class HeatRules(unittest.TestCase):
         keep = gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars, gex.far_ready
         gex.far_ready = lambda *a: rest_far
         rest_far = None
-        gex._book = lambda t, scope, dead=True: (front, [day], when, dict(q)) if scope == "0dte" else (full, [day, far], when, dict(q))
+        gex._book = lambda t, scope, dead=True, session=None: (front, [day], when, dict(q)) if scope == "0dte" else (full, [day, far], when, dict(q))
         gex._frames = lambda *a: (frames, None)
         gex.trtrade.spots, gex.trtrade.bars = (lambda *a: []), (lambda *a: bars)
         try:
@@ -639,11 +783,44 @@ class HeatRules(unittest.TestCase):
         self.assertEqual(spy["walls"], other["walls"])  # mã chưa đo thì không cộng
         self.assertEqual([gex.NO_FAR in x["source_note"] for x in (priced, more, spy)], [True, False, False])
 
+    def test_levels_follow_the_greek(self):
+        """Mẫu đổi CR, PS, wall và flip theo greek (đọc 26/12/2026). DEX, VEX, CHEX cộng dồn chính lưới của mình, CHEX không đảo dấu; kỳ xa,
+        khối lượng ước lượng và GWAP est. chỉ của GEX. Số của GEX không phụ thuộc các greek kia."""
+        when = dt.datetime(2026, 12, 21, 10, 0, tzinfo=ET)
+        day, k = when.date(), np.arange(660.0, 700.0)
+        n = np.ones(len(k))
+        b = {"k": np.r_[k, k], "sign": np.r_[n, -n], "oi": np.r_[n, n] * 100, "vol": np.r_[n, n] * 0, "iv": np.r_[n, n] * .2,
+             "exp": np.r_[n, n] * day.toordinal(), "ratio": np.r_[n, n], "round": np.r_[n, n] * 0}
+        bars = [(when.timestamp() + 300 * j, 680.0, 680.5, 679.5, 680.0) for j in range(3)]
+        frames = [(x[0] + 60, x[4], k, {"gex": (np.where(k == 685, 9e8, 1e6), -np.where(k == 672, 8e8, 1e6))}, {}) for x in bars]
+        q, asked = {"spot": 680.0, "day": day, "at": when, "ticker": "QQQ", "want": 1}, []
+        keep = gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars, gex.far_ready
+        gex.far_ready = lambda *a: asked.append(a)
+        gex._book = lambda t, scope, dead=True, session=None: (b, [day], when, dict(q))
+        gex._frames = lambda *a: (frames, None)
+        gex.trtrade.spots, gex.trtrade.bars = (lambda *a: [(x[0] + 60 * m, 680.0) for x in bars for m in range(5)]), (lambda *a: bars)
+        try:
+            got = {g: gex.heat("QQQ", "all", greek=g) for g in ("dex", "vex", "chex")}
+            self.assertEqual(asked, [])
+            got["gex"] = gex.heat("QQQ", "all")
+        finally:
+            gex._book, gex._frames, gex.trtrade.spots, gex.trtrade.bars, gex.far_ready = keep
+        for g, d in got.items():
+            total = np.cumsum(np.nan_to_num(np.array(d["grid"], float)), 0)
+            for row, (_, up, dn), bar in zip(total, d["walls"], bars):
+                self.assertEqual((up, dn), gex.heat_levels(np.array(d["strikes"]), row, bar[4])[:2], g)
+            self.assertEqual(d["levels"]["call_walls"][0], d["strikes"][int(np.argmax(total[-1]))], g)  # CR là strike dương nhất, cả ở CHEX
+            self.assertEqual((d["est"] is not None, d["gwaps_est"][-1][1] is not None, "quy tắc của GEX" in d["source_note"]), (g == "gex", g == "gex", g != "gex"), g)
+        self.assertEqual((got["gex"]["levels"]["call_walls"][0], got["gex"]["levels"]["put_walls"][0]), (685.0, 672.0))
+        self.assertGreater(len({(d["levels"]["call_walls"][0], d["levels"]["put_walls"][0]) for d in got.values()}), 2)
+
     def test_far_part(self):
         """Phần kỳ xa = bản gộp trừ các kỳ trả riêng cùng mốc; mốc chưa có bản gộp thì sang mốc sau, thiếu một kỳ thì không dùng."""
         day, a = dt.date(2026, 12, 24), dt.date(2026, 12, 31)
         until, asks = dt.datetime(2026, 12, 24, 12, 0, tzinfo=ET), []
         def agg(path, ttl, **q):
+            if path == "history":  # nguồn còn giữ phiên này
+                return {"days": [{"date": day.isoformat(), "gex": True}]}
             asks.append(q["minute"])
             if q["minute"] < "09:45":
                 raise gex.SourceError("trtrade1 báo lỗi 404", gone=True)
@@ -694,6 +871,187 @@ class HeatRules(unittest.TestCase):
                 ok[2] += math.isnan(f) if flip is None else abs(f - flip) <= 0.05
             for name, n in zip(("CR", "PS", "flip"), ok):
                 self.assertGreater(n / len(theirs), 0.95, f"{name} ngày {day}: {n}/{len(theirs)}")
+
+
+class PastSessions(unittest.TestCase):
+    """Replay phiên cũ: mỗi câu trả lời phải là số của đúng ngày được hỏi, ngày không có số thì báo lỗi chứ không lấy ngày khác."""
+    DAYS = [dt.date(2026, 12, 16), dt.date(2026, 12, 17), dt.date(2026, 12, 18), dt.date(2026, 12, 21), dt.date(2026, 12, 22), dt.date(2026, 12, 23)]
+
+    def source(self, **more):
+        point = lambda t, d: [(dt.datetime.combine(d, dt.time(9, 30 + i), ET).timestamp(), 600.0 + d.day + i) for i in range(4)]
+        return mock.patch.multiple(app.trtrade, session_day=lambda t: self.DAYS[-1], sessions=lambda t: self.DAYS, spots=point, **more)
+
+    def test_api_passes_the_asked_day(self):
+        with self.source(), mock.patch.dict(app._cache, clear=True), mock.patch.object(app.gex, "heat", side_effect=lambda *a: a) as heat, \
+                mock.patch.object(app.eod, "levels", side_effect=lambda *a: a):
+            ask = lambda path, day, **q: app.api(path, {"ticker": ["QQQ"], "session": [day], **{k: [v] for k, v in q.items()}})
+            self.assertEqual(ask("/api/gex/heat", "2026-12-17", minutes="1")[-1], self.DAYS[1])
+            self.assertEqual(ask("/api/gex/heat", "2026-12-18", minutes="1")[-1], self.DAYS[2])  # không lẫn cache giữa hai ngày
+            self.assertIsNone(ask("/api/gex/heat", "2026-12-23", minutes="1")[-1])  # phiên mới nhất đi đúng đường thường
+            self.assertIsNone(ask("/api/gex/heat", "", minutes="1")[-1])
+            self.assertEqual(heat.call_count, 3)
+            self.assertEqual(ask("/api/gex/eod", "2026-12-23")[-1], self.DAYS[-1])  # mức của lần đóng cửa trước ngày đó
+            self.assertIsNone(ask("/api/gex/eod", "")[-1])
+            for path in ("/api/gex/heat", "/api/gex/eod", "/api/bars"):
+                with self.assertRaisesRegex(ValueError, "không có số của QQQ phiên 2026-12-07"):
+                    ask(path, "2026-12-07")
+            self.assertEqual(app.api("/api/sessions", {"ticker": ["QQQ"]})["days"][::5], ["2026-12-16", "2026-12-23"])
+
+    def test_bars_stop_at_the_asked_day(self):
+        with self.source(), mock.patch.dict(app._cache, clear=True):
+            d = app.api("/api/bars", {"ticker": ["QQQ"], "interval": ["1m"], "session": ["2026-12-22"]})
+        last = dt.datetime.fromtimestamp(d["rows"][-1][0], ET)
+        self.assertEqual((len(d["rows"]), last.date(), last.hour, last.minute), (20, dt.date(2026, 12, 22), 9, 33))  # năm phiên, bốn phút mỗi phiên
+        self.assertEqual((d["rows"][-1][4], d["session"], d["source"]), (625.0, "2026-12-22", "trtrade1"))
+
+    def test_old_answers_are_dropped_from_memory(self):
+        with mock.patch.dict(app._cache, clear=True):
+            for i in range(app.CACHE_MOST + 5):
+                app.cached(("thử", i), 60, lambda: i)
+            self.assertEqual((len(app._cache), ("thử", 0) in app._cache, ("thử", app.CACHE_MOST + 4) in app._cache), (app.CACHE_MOST, False, True))
+
+    def test_far_expiries_of_an_old_day_are_not_asked(self):
+        """Nguồn không trả riêng kỳ xa của phiên đã qua; mỗi lần hỏi hụt mất hơn một giây nên bỏ qua luôn."""
+        day, ask = self.DAYS[1], dt.datetime(2026, 12, 17, 15, 59, tzinfo=ET)
+        with mock.patch.multiple(gex.trtrade, over=lambda d: True, one_expiry=mock.Mock(return_value="bảng")), mock.patch.dict(gex._missing, clear=True):
+            self.assertIsNone(gex._table("QQQ", day + dt.timedelta(gex.ASK_DAYS + 1), day, ask, 600))
+            gex.trtrade.one_expiry.assert_not_called()
+            self.assertEqual(gex._table("QQQ", day + dt.timedelta(gex.ASK_DAYS), day, ask, 600), "bảng")
+
+    def test_old_day_waits_for_the_far_part(self):
+        """Khung 1m và 5m hỏi cùng lúc: chỉ tải một lần, và cả hai đều có số ngay lượt đầu, để CR, PS không đổi giữa lúc đang so."""
+        asked, now = [], dt.datetime(2026, 12, 26, tzinfo=ET)
+        def part(ticker, day, exps, until):
+            asked.append(day); time.sleep(.05)
+            gex._far[ticker, day] = ("phần kỳ xa", day)
+            return gex._far[ticker, day]
+        with self.source(), mock.patch.object(gex, "far_part", part), mock.patch.multiple(gex, _far={}, _far_wait={}, _far_job={}, _busy=set()), ThreadPoolExecutor(6) as ex:
+            got = list(ex.map(lambda _: gex.far_ready("QQQ", self.DAYS[1], [], now), range(6)))
+            self.assertEqual((got, asked), ([("phần kỳ xa", self.DAYS[1])] * 6, [self.DAYS[1]]))
+            self.assertIsNone(gex.far_ready("QQQ", self.DAYS[-1], [], now))  # phiên mới nhất vẫn tải ở nền, không bắt chart chờ
+            gex._far_job["QQQ", self.DAYS[-1]].join()
+
+    def test_saved_tables_fill_a_day_the_source_dropped(self):
+        """08 và 09/12/2026: nguồn đã bỏ, bảng của từng kỳ lấy từ ảnh trtrade1 muộn nhất đã lưu của chính ngày đó."""
+        day, exp, other = self.DAYS[0], self.DAYS[1], self.DAYS[2]
+        saved = {f"{m}|{exp}": {"ts": m, "spot": 650.0 + i, "rows": [[660, 1, -2, 3, -4], [655, 5, -6, 7, -8]]} for i, m in enumerate(("10:00", "15:50"))}
+        with mock.patch.object(gex, "_saved_file", lambda t, d: saved if d == day else {}):
+            at, spot, ks, got = gex._saved("QQQ", exp, day)
+            self.assertEqual((dt.datetime.fromtimestamp(at, ET).strftime("%d %H:%M"), spot, ks.tolist()), ("16 15:50", 651.0, [655.0, 660.0]))
+            self.assertEqual((got["gex"][0].tolist(), got["dex"][1].tolist()), ([5.0, 1.0], [-8.0, -4.0]))
+            self.assertIsNone(gex._saved("QQQ", other, day))
+            self.assertIsNone(gex._saved("QQQ", exp, self.DAYS[1]))
+
+
+class NghiemThu(unittest.TestCase):
+    """Bảng nghiệm thu trang Charts (tools/nghiem_thu.py)."""
+
+    def point(self, day, ok, level="cr", part="heat"):
+        from tools import nghiem_thu as n
+        return n.Point(part, "1m", level, day, "10:00", 680.0, 680.0 if ok else 670.0, ok)
+
+    def test_few_measurements_are_not_a_verdict(self):
+        from tools import nghiem_thu as n
+        days = ["2026-11-20", "2026-11-23", "2026-11-24"]
+        self.assertEqual(n.verdict([self.point(d, True) for d in days for _ in range(6)]), "chưa kết luận")  # 18 lần
+        self.assertEqual(n.verdict([self.point(d, True) for d in days[:2] for _ in range(50)]), "chưa kết luận")  # hai phiên
+        self.assertEqual(n.verdict([self.point(d, True) for d in days for _ in range(7)]), "**đạt**")
+        self.assertEqual(n.verdict([self.point(d, i > 0) for d in days for i in range(20)]), "**chưa đạt**")  # 57/60 = 95,0%, chưa trên 95%
+
+    def test_used_sessions_never_enter_the_verdict_column(self):
+        from tools import nghiem_thu as n
+        points = [self.point("2026-12-15", False) for _ in range(30)] + [self.point(d, True) for d in ("2026-12-22", "2026-12-23", "2026-12-24") for _ in range(10)]
+        row = n.table(points, [], [(None, "cr")])[2]
+        self.assertIn("30/30 = 100,0%, 3 phiên | **đạt** | 0/30 = 0,0%, 1 phiên", row)
+        self.assertTrue(n.used("eod", "2026-12-24", "rank") and not n.used("eod", "2026-12-24", "cr") and not n.used("exposure", "2026-11-20"))
+        self.assertTrue(n.used("eod", "2026-12-07") and n.used("exposure", "2026-12-04"))
+
+    def test_money_keeps_the_rounding_of_the_page(self):
+        from tools import nghiem_thu as n
+        self.assertEqual(n.money("−$1.29B")[0], -1290.0)
+        self.assertAlmostEqual(n.money("−$1.29B")[1], 5.0)
+        self.assertAlmostEqual(n.money("+$179K")[1], 0.0005)
+        self.assertIsNone(n.money("—"))
+
+    def table_file(self, folder, rows, key, name="QQQ-2026-12-24-cu.json", more=()):
+        import json
+        f = Path(folder) / name
+        one = {"shown": "All expiries", "key": key, "labels": ["SPOT 681.00"], "rows": rows, "t0": "10:00:01", "t1": "10:00:03"}
+        f.write_text(json.dumps({"lan_doc": [one, *more]}), encoding="utf-8")
+        return f
+
+    def test_level_outside_the_table_is_counted_apart_not_as_a_hit_or_miss(self):
+        from tools import nghiem_thu as n
+        import tempfile
+        rows = [["679", "−$20.0M", "+$0", "−$20.0M"], ["680", "+$5.0M", "+$5.0M", "+$0"], ["685", "+$90.0M", "+$90.0M", "+$0"]]
+        with tempfile.TemporaryDirectory() as d:
+            got = {p.level: p for p in n.exposure_points(self.table_file(d, rows, "CALL RESISTANCE $685 PUT SUPPORT $600 GAMMA FLIP $679.80 GAMMA WALL $685 CALL RES 0DTE $680"))}
+        self.assertEqual({k: p.ok for k, p in got.items()}, {"cr": True, "ps": None, "flip": True, "wall": True})
+        self.assertEqual(n.count(list(got.values())), (3, 3, 1, 1))
+
+    def test_a_tie_made_by_rounding_is_still_a_miss_but_says_why(self):
+        from tools import nghiem_thu as n
+        import tempfile
+        rows = [["675", "−$1.00M", "+$0", "−$1.00M"], ["680", "+$1.29B", "+$1.29B", "+$0"], ["685", "+$1.29B", "+$1.29B", "+$0"]]
+        with tempfile.TemporaryDirectory() as d:
+            cr = n.exposure_points(self.table_file(d, rows, "CALL RESISTANCE $685 PUT SUPPORT $675 GAMMA FLIP — GAMMA WALL $685"))[0]
+        self.assertEqual((cr.ours, cr.theirs, cr.ok, cr.note), (680.0, 685.0, False, n.TIE))
+
+    def test_a_table_that_repeats_the_expiry_before_it_is_dropped(self):
+        from tools import nghiem_thu as n
+        import tempfile
+        rows = [["679", "−$20.0M", "+$0", "−$20.0M"], ["685", "+$90.0M", "+$90.0M", "+$0"]]
+        key = "CALL RESISTANCE $685 PUT SUPPORT $679 GAMMA FLIP — GAMMA WALL $685"
+        again = {"shown": "4DTE · Dec 28", "key": "CALL RESISTANCE $690 PUT SUPPORT $670 GAMMA FLIP — GAMMA WALL $690", "labels": [], "rows": rows, "t0": "10:00:05", "t1": "10:00:06"}
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual([t["exp"] for t in n.read_tables(self.table_file(d, rows, key, more=[again]))], ["all"])
+        self.assertEqual((n.expiry("8DTE · Jan 01", "2026-12-24"), n.expiry("0DTE · Dec 24", "2026-12-24")), ("2027-01-01", "2026-12-24"))
+
+    def test_ranks_outside_the_table_are_skipped_and_the_rest_keep_their_order(self):
+        from tools import nghiem_thu as n
+        self.assertEqual(n.in_order([680.0, 685.0, 670.0], [600.0, 680.0, 670.0], {670.0, 680.0, 685.0}), ([(680.0, 680.0), (685.0, 670.0)], 1))
+        self.assertEqual(n.in_order([680.0], [680.0, 670.0]), ([(680.0, 680.0), (None, 670.0)], 0))
+
+    def test_random_points_are_fixed_and_only_from_minutes_the_web_has(self):
+        from tools import nghiem_thu as n
+        from unittest import mock
+        blank = dict.fromkeys(n.cm.LEVELS)
+        q = {f"10:{i:02d}": {**blank, "cr": 680.0} for i in range(60)} | {f"11:{i:02d}": blank for i in range(60)}
+        with mock.patch.object(n.cm, "replay", return_value=q):
+            got = n.draw("2026-12-08")
+            self.assertEqual((len(got), got), (n.PER_DAY, n.draw("2026-12-08")))
+            self.assertTrue(all(t.startswith("10:") for t in got))
+            self.assertNotEqual(got, n.draw("2026-12-09"))
+
+    def heat_rows(self):
+        from tools import nghiem_thu as n
+        lv = lambda **x: {**dict.fromkeys(n.cm.LEVELS), **x}
+        return [("10:00", lv(cr=680.0, ps=650.0), lv(cr=680.0, ps=650.0), lv(cr=680.0, ps=650.0), None),
+                ("10:01", lv(cr=680.0, ps=650.0, flip=670.0), lv(cr=700.0, cw2=680.0, ps=650.0, flip=670.2), lv(cr=683.0, ps=640.0, flip=671.0), None)]
+
+    def test_share_skips_levels_the_web_did_not_show_but_counts_a_blank_flip(self):
+        from tools import nghiem_thu as n
+        rows = self.heat_rows()
+        self.assertEqual([n.share(rows, 2, c) for c in ("cr", "ps", "flip", "cw2")], [(1, 2), (2, 2), (2, 2), (0, 0)])
+        self.assertEqual(n.share(rows, 3, "flip"), (1, 2))
+        self.assertEqual(n.share(rows, 4, "cr"), (0, 0))  # phiên không có lưới của web
+        self.assertEqual([n.gap("cr", 680.0, 700.0), n.gap("flip", 670.0, None), n.gap("flip", 670.0, 671.0)], ["16 tới 35 điểm", "một bên trống", "tới 1 USD"])
+
+    def test_heat_block_replaces_only_itself_in_the_document(self):
+        from tools import nghiem_thu as n
+        doc = "# T\n\nmở đầu\n\n## Bảng\n\nsố\n\n" + n.KEEP + "\n\ntay\n"
+        once = n.place(doc, n.HEAT_FROM + "\nmột\n" + n.HEAT_TO)
+        twice = n.place(once, n.HEAT_FROM + "\nhai\n" + n.HEAT_TO)
+        self.assertEqual(twice, once.replace("một", "hai"))
+        self.assertLess(once.index("mở đầu"), once.index("một"))
+        self.assertLess(once.index("một"), once.index("## Bảng"))
+        self.assertTrue(twice.endswith(n.KEEP + "\n\ntay\n"))
+
+    def test_scores_quoted_from_the_server_notes(self):
+        from tools import nghiem_thu as n
+        got = n.noted()
+        self.assertEqual(got["Mọi kỳ", "flip"], [6, 16])
+        self.assertEqual(got["Từng kỳ sau 0DTE", "cr"], [56 + 29, 64 + 30])
 
 
 if __name__ == "__main__":

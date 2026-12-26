@@ -168,7 +168,7 @@ class Route(unittest.TestCase):
     def test_route_checks_greek(self):
         with mock.patch.object(app.eod, "levels", return_value={"ok": 1}) as f, mock.patch.dict(app._cache, clear=True):
             self.assertEqual(app.api("/api/gex/eod", {"ticker": ["SPY"], "greek": ["dex"]}), {"ok": 1})
-            f.assert_called_once_with("SPY", "dex")
+            f.assert_called_once_with("SPY", "dex", None)
             with self.assertRaises(ValueError):
                 app.api("/api/gex/eod", {"greek": ["theta"]})
 

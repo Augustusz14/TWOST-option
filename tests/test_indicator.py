@@ -23,13 +23,16 @@ out.cut5 = [0, 0.2, 0.504, 0.9].map((q) => dotsOf(grid, 5, true, q).map((c) => c
 out.sizes = [15, 110, 214, 455].map((gap) => [1, 2, 3, 4, 5, 6].map((t) => Math.round(dotSize(t, 7, gap) * 100) / 100));
 out.dotBase = [HEAT.dotCut, HEAT.dotStrength, JSON.stringify(dotsOf(grid, 5, true)) === JSON.stringify(dotsOf(grid, 5, true, 0))];
 // nhãn: chỉ ghi lại chữ và vị trí
-const said = {}, ctx = new Proxy({}, { get: (_, k) => (k === "fillText" ? (t, x, y) => (said[t] = y) : () => {}), set: () => true });
+const said = {}, tone = {}, back = []; let alpha = 1;
+const ctx = new Proxy({}, { get: (_, k) => (k === "fillText" ? (t, x, y) => { said[t] = y; tone[t] = alpha; } : k === "fillRect" ? (...q) => back.push(q) : k === "measureText" ? (t) => ({ width: t.length * 6 }) : () => {}), set: (_, k, v) => { if (k === "globalAlpha") alpha = v; return true; } });
 const lv = (name, value, y, visible) => ({ name, value, y, visible, digits: 2, color: "#fff", main: false });
 const levels = [lv("CALL WALL 3", 685, -57, false), lv("CALL WALL 2", 700, -285, false), lv("CALL RESISTANCE", 680, 19, true), lv("PUT WALL 2", 665, 247, true), lv("PUT SUPPORT", 664, 250, true)];
 const pinned = Object.assign([], { paths: [], dots: [{ price: 680, peak: true, text: "+$1.83B", y: -40, at: "right", color: "#fff" }, { price: 681, text: "+$1.2B", y: -60, at: "right", color: "#fff" }, { price: 640, peak: true, text: "−$2B", y: 9000, at: "left", color: "#fff" }] });
 levels.dots = [{ price: 663, text: "-$334.2M", y: 277, at: "right", color: "#fff" }, { price: 662, text: "-$1M", y: 300, at: "left", color: "#fff" }];
 drawLevels(ctx, levels, { left: 0, right: 567, top: 0, bottom: 390, barWidth: 7 });
-out.said = { ...said };
+out.said = { ...said }; out.back = [...back];
+drawLevels(ctx, [{ ...lv("CALL RESISTANCE", 680, 19, true), main: true }, lv("CALL WALL 2", 700, 60, true), { ...lv("DELTA FLIP", 676.5, 90, true), main: true, flip: true }, { ...lv("PUT SUPPORT", 640, 500, false), main: true }, lv("PUT WALL 2", 630, 600, false)], { left: 0, right: 567, top: 0, bottom: 390, barWidth: 7 });
+out.tone = Object.fromEntries(["CALL RESISTANCE 680", "CALL WALL 2 700", "DELTA FLIP 676.50", "▼ PUT SUPPORT 640", "▼ PUT WALL 2 630"].map((k) => [k, tone[k]]));
 for (const k in said) delete said[k];
 drawLevels(ctx, pinned, { left: 0, right: 567, top: 0, bottom: 390, barWidth: 7 }); out.pinned = { ...said };
 // vẽ thật kiểu Dots: đếm chấm và độ đậm lớn nhất
@@ -43,7 +46,12 @@ const paint = (more, gap = 10) => {
 out.paint = [paint({}), paint({ dotCut: 0.9 }), paint({ dotStrength: 0.5 }), paint({ intensity: 0.97, strength: 0.1 }), paint({}, 455)];
 const plain = { flips: [[1, 666]], walls: [[1, [680], [669]]], levels: { call_walls: [680], put_walls: [669], flip: 666, net_gex: 5 }, est: { flips: [[1, 667.25]], walls: [[1, [670], [660]]] } };
 const names = (d) => levelsOf(d).map((l) => `${l.name} ${l.price}`);
-const { change } = await import(process.argv[1].replace("indicator.js", "settings.js"));
+out.flips = ["gex", "dex", "vex", "chex"].map((greek) => names({ ...plain, greek })[2]);
+const { change, homeColour } = await import(process.argv[1].replace("indicator.js", "settings.js"));
+// Đổi Positive: Colours sang Custom, Call walls đi theo; Call walls đã chỉnh riêng thì đứng yên. Hoàn tác trả về màu nào.
+const one = change("heat", { ...HEAT }, "pos", "#112233"), two = change("heat", change("heat", { ...HEAT }, "cCall", "#ffffff"), "pos", "#112233");
+out.follow = [one.colours, one.cCall, one.cPut, two.colours, two.cCall, change("heat", { ...HEAT }, "cCall", "#ffffff").colours];
+out.home = [["pos", "neg", "cCall", "cPut", "cFlip", "cGwap"].map((k) => homeColour("heat", one, k)), ["pos", "neg", "cFlip"].map((k) => homeColour("heat", change("heat", { ...HEAT }, "colours", "gv"), k)), homeColour("eod", {}, "cWall")];
 out.themes = ["cyan", "gr", "gv", "candle", "theme"].map((k) => { const n = change("heat", { ...HEAT }, "colours", k); return [n.pos, n.neg, n.cCall, n.cPut, n.cFlip, n.cGwap === HEAT.cGwap]; });
 for (const k in said) delete said[k];
 globalThis.Path2D ??= class { moveTo() {} lineTo() {} };
@@ -80,6 +88,27 @@ class TestIndicator(unittest.TestCase):
         """Đổi bộ màu thì ô, wall và flip cùng đổi, GWAP giữ nguyên; mã màu đọc trên mẫu 24/12/2026."""
         sets = [("#00d4ff", "#ffb347", "#a78bfa"), ("#00ff9c", "#ff4d6d", "#6ec8ff"), ("#3ecf3e", "#5f2fd8", "#ffb84d"), ("#26a69a", "#ef5350", "#a78bfa"), ("#00d4ff", "#ffb347", "#a78bfa")]
         self.assertEqual(self.out["themes"], [[p, n, p, n, f, True] for p, n, f in sets])
+
+    def test_flip_label_follows_greek(self):
+        """Tên nhãn flip đọc trên mẫu 26/12/2026."""
+        self.assertEqual(self.out["flips"], ["GAMMA FLIP 666", "DELTA FLIP 666", "VANNA FLIP 666", "CHARM FLIP 666"])
+
+    def test_walls_follow_positive_and_negative(self):
+        """Mẫu 26/12/2026: Call walls theo Positive trừ khi đã chỉnh riêng; đổi Positive thì Colours sang Custom, đổi Call walls thì không."""
+        self.assertEqual(self.out["follow"], ["custom", "#112233", "#ffb347", "custom", "#ffffff", "theme"])
+
+    def test_undo_colour(self):
+        """Hoàn tác ở Custom trả về #26a69a và #ef5350 như mẫu, walls theo hai màu đang có, GWAP luôn #e8ecf4; ở bộ có sẵn thì trả về màu của bộ."""
+        custom, gv, eod = self.out["home"]
+        self.assertEqual(custom, ["#26a69a", "#ef5350", "#112233", "#ffb347", "#a78bfa", "#e8ecf4"])
+        self.assertEqual((gv, eod), (["#3ecf3e", "#5f2fd8", "#ffb84d"], "#ff6b6b"))
+
+    def test_label_strength_and_background(self):
+        """Đọc trên mẫu 26/12/2026: CR, PS 0,95, wall 0,8, flip 1; ngoài khung 0,81 và 0,42. Nền cao 11, rộng hơn chữ 3 mỗi bên, chỉ có ở nhãn trong khung."""
+        self.assertEqual(list(self.out["tone"].values()), [0.95, 0.8, 1, 0.81, 0.42])
+        self.assertEqual(len(self.out["back"]), 3)
+        x, y, w, h = self.out["back"][0]
+        self.assertEqual((x + w, y, w, h), (567 - 6 + 3, 15 - 9, 6 * len("CALL RESISTANCE 680") + 6, 11))
 
     def test_peak_label_stays_on_screen(self):
         """Dots: ô lớn nhất cột ngoài khung thì ghim ở mép kèm ▲ ▼, hàng khác ngoài khung thì bỏ (mẫu, Replay 23/12)."""
@@ -163,8 +192,8 @@ class TestIndicator(unittest.TestCase):
 
 
     def test_estimated_volume_toggle(self):
-        off, plain, est, same, missing, kept = self.out["est"]
-        self.assertFalse(off)  # mặc định tắt
+        on, plain, est, same, missing, kept = self.out["est"]
+        self.assertTrue(on)  # bật sẵn
         self.assertEqual(plain, ["CALL RESISTANCE 680", "PUT SUPPORT 669", "GAMMA FLIP 666"])
         self.assertEqual(est, ["CALL RESISTANCE est. 670", "PUT SUPPORT est. 660", "GAMMA FLIP est. 667.25"])
         self.assertTrue(same)
@@ -173,18 +202,22 @@ class TestIndicator(unittest.TestCase):
 
 
 EXPO_JS = """
-const { expoLevels, drawExposure, drawOi, EXPO } = await import(process.argv[1]);
+const { expoLevels, drawExposure, drawOi, EXPO } = await import(process.argv[1]), { rowAt } = await import(process.argv[1].replace("indicator.js", "indicators/exposure.js"));
 const d = { greek: "gex", exp: "all", spot: 671, rows: [[660, 1, -5], [670, 4, -1], [680, 9, -1]], expiries: [{ exp: "2026-12-23", dte: 0 }],
   levels: { call_resistance: 680, put_support: 660, gamma_flip: 667.46, gamma_wall: 680 }, greek_levels: { call_resistance: 680, put_support: 660, flip: 667.46, wall: 680 } };
 const names = (x, s = { levels: true }) => expoLevels(x, s).map((l) => `${l.name} ${l.price}`), full = [], said = [];
 let dash = [], from = 0, dockLines = [], bars = [];
-const g = new Proxy({}, { get: (_, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "setLineDash" ? (v) => (dash = v) : k === "moveTo" ? (x) => (from = x) : k === "fillRect" ? (x, y, w) => bars.push([x, x + w]) : k === "lineTo" ? (x, y) => { if (dash[0] === 7) full.push(y); if (dash[0] === 5 && x > from) dockLines.push([from, x, Math.round(y)]); } : k === "fillText" ? (t, x, y) => said.push([t, x, Math.round(y)]) : () => {}), set: () => true });
+const g = new Proxy({}, { get: (_, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : k === "setLineDash" ? (v) => (dash = v) : k === "moveTo" ? (x) => (from = x) : k === "fillRect" ? (x, y, w, t) => bars.push([x, x + w, y + t / 2]) : k === "lineTo" ? (x, y) => { if (dash[0] === 7) full.push(y); if (dash[0] === 5 && x > from) dockLines.push([from, x, Math.round(y)]); } : k === "fillText" ? (t, x, y) => said.push([t, x, Math.round(y)]) : () => {}), set: () => true });
 const view = { left: 0, right: 900, top: 0, bottom: 150, barWidth: 7, xOf: (x) => x, yOf: (p) => (680 - p) * 10 + 5 };
 const on = drawExposure(g, d, view, { style: { levels: true } }), lines = [...full], left = said.splice(0); full.length = 0;
 drawExposure(g, d, view, { style: { levels: true }, avoid: { right: 200, bottom: 60 } });
 const moved = said.splice(0); full.length = 0;
 dockLines = []; bars = [];
-const off = drawExposure(g, d, { ...view, right: 1514 }), marks = dockLines, cols = bars.filter(([a, b]) => b - a < 100);
+const off = drawExposure(g, d, { ...view, right: 1514 }), marks = dockLines, cols = bars.filter(([a, b]) => b - a < 100).map((q) => q.slice(0, 2));
+// Vẽ hai lần: thanh nằm dưới nến, nhãn nằm trên; vạch SPOT đi theo giá được đưa vào.
+const apart = {}, offLines = [...full], offSaid = [...said]; dockLines = [];
+for (const part of ["bars", "labels"]) { full.length = said.length = 0; bars = []; drawExposure(g, d, view, { style: { levels: true }, part, spot: 675 }); apart[part] = [full.length, said.length, bars.length > 0, bars.length ? bars[0][2] : null]; }
+const rows = [205, 10, 105, -400].map((at) => rowAt(d, view.yOf, at)?.strike ?? null);
 // OI: mép trái và mép phải xa nhất của các thanh
 const dock = (gap, right = 900) => {
   const xs = [], c = new Proxy({}, { get: (_, k) => (k === "fillRect" ? (x, y, w) => xs.push(x, x + w) : () => {}), set: () => true });
@@ -192,7 +225,7 @@ const dock = (gap, right = 900) => {
   return [Math.min(...xs), Math.max(...xs)].map(Math.round);
 };
 console.log(JSON.stringify({ dock: [dock(0), dock(150), dock(600, 300)], base: EXPO.levels, all: names(d), zero: names({ ...d, greek: "dex", exp: "2026-12-23", greek_levels: { call_resistance: 675, put_support: null, flip: null, wall: 670 } }),
-  hidden: names(d, { levels: false }), seen: on.map((l) => [l.name, l.y, l.visible]), lines, left, moved, off, marks, cols, offLines: full, offSaid: said }));
+  hidden: names(d, { levels: false }), seen: on.map((l) => [l.name, l.y, l.visible]), lines, left, moved, off, marks, cols, offLines, offSaid, apart, rows }));
 """
 
 
@@ -232,13 +265,42 @@ class TestExposureLevels(unittest.TestCase):
     def test_off(self):
         """Mặc định (Levels tắt): không nhãn, không vạch ngang cả chart, trục giá có CR, PS, flip."""
         self.assertEqual((self.out["hidden"], self.out["offLines"], self.out["offSaid"]), ([], [], []))
-        self.assertEqual([(x["price"], x["tag"], "name" in x) for x in self.out["off"]], [(680, True, False), (660, True, False), (667.46, True, False)])
+        self.assertEqual([(x["price"], x["tag"], "name" in x) for x in self.out["off"]], [(680, True, False), (667.46, True, False), (660, True, False)])  # thứ tự nhường ô trên trục của mẫu: CR, flip, PS
+
+    def test_bars_and_labels_apart(self):
+        """Mẫu vẽ thanh dưới nến; vạch SPOT đặt ở giá được đưa vào (Replay). Nhãn của tool vẽ riêng ở lượt sau."""
+        self.assertEqual(self.out["apart"], {"bars": [0, 0, True, 55], "labels": [2, 2, False, None]})
+
+    def test_row_under_pointer(self):
+        """Con trỏ ngang strike nào thì đọc strike đó; xa mọi thanh thì không."""
+        self.assertEqual(self.out["rows"], [660, 680, 670, None])
 
     def test_dock(self):
         """Số đo trên mẫu, mép phải 1514, Width 140: dải 1376–1504, trục 1442; CR nửa dương, PS nửa âm, flip và wall cả dải; cột dài 2–60 px."""
         self.assertEqual(sorted(self.out["marks"]), sorted([[1376, 1504, 5], [1442, 1504, 5], [1376, 1442, 205], [1376, 1504, 130]]))
         self.assertEqual((min(a for a, _ in self.out["cols"]), max(b for _, b in self.out["cols"])), (1442 - 30, 1442 + 60))
 
+
+
+SOURCES_JS = """
+const { timeOf, stamp } = await import(process.argv[1]), bar = Date.UTC(2026, 11, 24, 17, 55) / 1000;
+const list = [
+  { source: "trtrade1", gex_time: "2026-12-24T12:53:00-05:00", option_time: "2026-12-24T12:59:00-05:00" }, { option_time: "2026-12-24T12:59:00-05:00" }, { last_tick: "2026-12-24T13:05:00-05:00" },
+  { source: "trtrade1", date: "2026-12-24" }, { rows: [["2026-12-23", 1], ["2026-12-24", 2]] }, { source: "trtrade1", step: 300, rows: [[bar, 1, 1, 1, 1]] }, { step: 86400, rows: [[bar, 1, 1, 1, 1]] },
+  { source: "TradingView", at: "live, set by the embedded chart" }, { rows: [] }];
+console.log(JSON.stringify([list.map(timeOf), list.map(stamp)]));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "cần node")
+class TestSources(unittest.TestCase):
+    def test_every_number_names_source_and_time(self):
+        """Mỗi loại câu trả lời của máy chủ đều ra được nguồn và giờ New York của chính bộ số đó; không có giờ thì nói không có, không để trống."""
+        r = subprocess.run(["node", "--input-type=module", "-e", SOURCES_JS, (ROOT / "panel" / "sources.js").as_uri()], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        time, stamp = json.loads(r.stdout)
+        self.assertEqual(time, ["Dec 24 12:53 ET", "Dec 24 12:59 ET", "Dec 24 13:05 ET", "close of Dec 24", "session Dec 24", "last bar Dec 24 12:55 ET", "session Dec 24", "live, set by the embedded chart", None])
+        self.assertEqual((stamp[0], stamp[1], stamp[7], stamp[8]), ("trtrade1 · Dec 24 12:53 ET", "trtrade1 · Dec 24 12:59 ET", "TradingView · live, set by the embedded chart", "trtrade1 · no time given"))
 
 
 class TestModules(unittest.TestCase):

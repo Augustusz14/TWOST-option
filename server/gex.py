@@ -11,6 +11,7 @@ Từ 22/12/2026 mọi số chỉ lấy từ trtrade1 (server/trtrade.py). API đ
 "6% khối lượng" bằng 0, chế độ "volume" báo lỗi và GWAP để trống. OI là số suy ngược từ greek của họ, chỉ gần đúng.
 """
 import datetime as dt
+import json
 import math
 import threading
 import time
@@ -39,13 +40,17 @@ EST_CONFIGS = ((25.639, 7.774, 2.099, 3.591, 1.237), (32.881, 6.402, 1.551, 3.88
               (23.142, 6.64, 1.942, 6.333, 1.163), (41.404, 3.099, 1.512, 2.275, 1.018), (36.26, 4.618, 3.902, 1.762, 1.036),
               (27.459, 12.328, 3.846, 3.694, 1.191), (32.649, 3.431, 2.306, 2.251, 1.3), (34.359, 3.241, 1.426, 3.927, 1.276),
               (28.801, 4.884, 2.146, 5.376, 1.038), (36.016, 5.616, 1.271, 1.682, 1.06), (26.04, 5.329, 2.399, 3.365, 1.138))
-EST_NOTE = "Ước lượng khối lượng: suy từ đường giá, chưa đạt 95%. QQQ 1m, 13 phiên: CR 77, PS 84, flip 78% (tắt: 66, 77, 50%)"
+# Tỉ lệ phút khớp web khi tool chạy bằng số trtrade1: bảng "Trên mọi phút" của docs/nghiem-thu-charts.md. Chấm lại thì sửa ở đây và ở panel/settings.js.
+MATCH_NOTE = ("Chưa đạt 90% so với Quantdecay, vì trtrade1 không có khối lượng từng hợp đồng. QQQ khung 1m, 13 phiên: bật ước lượng khối lượng CR 76, PS 77, flip 77%, "
+              "wall 2 và 3 từ 22 tới 50%; tắt ước lượng CR 68, PS 71, flip 49%, wall 2 và 3 từ 19 tới 51%")
+EST_NOTE = "Ước lượng khối lượng: suy từ đường giá, chưa đạt 90%. QQQ 1m, 13 phiên: CR 76, PS 77, flip 77% (tắt: 68, 71, 49%)"
 SCOPES = {"0dte": 1, "week": 5, "all": 18}
 # Phần kỳ xa mà trtrade1 không trả riêng (far_part) được cộng vào CR, PS, wall 2 và 3 với hệ số này; ô lưới và flip không cộng.
 # Mẫu chỉ hiện các kỳ đó khoảng 5 phút một lần, nên không cộng đủ. Hệ số chọn trên 10 phiên QQQ khung 1m (11 tới 24/12/2026).
 FAR_TICKERS = ("QQQ",)
 FAR_SHARE = 0.5
 NO_FAR = "Chưa có phần kỳ xa của trtrade1 (đang tải, hoặc phiên này không có), nên CR, PS và các wall có thể lệch nhiều hơn"
+OLD_IV = "trtrade1 không còn IV của kỳ 0DTE phiên này, tạm dùng IV của kỳ kế tiếp"
 HEAT_ROWS = 120  # Quantdecay luôn ghi "grid 120×C": 120 strike gần giá nhất (đọc 21/12/2026)
 HEAT_MINUTES = (1, 2, 3, 5, 10, 15, 30, 45, 60, 120, 180)  # cột theo khung biểu đồ, tính từ 09:30; mẫu tắt Heat Tracker ở 4h và D
 NO_VOLUME = "trtrade1 không có khối lượng từng hợp đồng"
@@ -82,9 +87,9 @@ def _plain(b):
     return {**b, "round": np.zeros(len(b["k"]))}
 
 
-def now(ticker):
-    """Mốc của phiên mới nhất: {day, spot, at} lấy từ phút cuối có số của trtrade1."""
-    day = trtrade.session_day(ticker)
+def now(ticker, day=None):
+    """Mốc của phiên `day` (bỏ trống: phiên mới nhất): {day, spot, at} lấy từ phút cuối có số của trtrade1."""
+    day = day or trtrade.session_day(ticker)
     t, spot = trtrade.spots(ticker, day)[-1]
     return {"day": day, "spot": spot, "at": et(t)}
 
@@ -102,7 +107,31 @@ def implied_oi(sign, k, f, s, t, iv, value_gex, value_dex):
 
 
 _missing, _tables, _busy = {}, {}, set()
+ASK_DAYS = 38  # ngày: kỳ xa hơn thì trtrade1 không trả riêng (như eod.FAR). Phiên cũ thì khỏi hỏi: mỗi lần hỏi hụt mất hơn một giây
 _far, _far_at, _far_wait = {}, {}, {}  # (mã, phiên) -> phần kỳ xa đã có, mốc giờ sẽ hỏi tiếp, lúc được thử lại
+_far_job, _far_gate = {}, threading.Lock()  # (mã, phiên) -> luồng đang tải phần đó; khung 1m và 5m hỏi cùng lúc thì chỉ một bên mở luồng
+
+
+@lru_cache(16)
+def _saved_file(ticker, day):
+    f = trtrade.STORE.parent / "parity" / "expiries" / ticker / f"{day.isoformat()}.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def _saved(ticker, exp, day):
+    """Bảng GEX, DEX của một kỳ, ảnh trtrade1 muộn nhất trong phiên mà tools/parity/fetch_expiries.py đã lưu trước khi nguồn bỏ phiên đó
+    (08 và 09/12/2026). None khi không có."""
+    got = [v for k, v in _saved_file(ticker, day).items() if k.endswith(f"|{exp}") and v.get("rows")]
+    if not got:
+        return None
+    v = max(got, key=lambda x: x["ts"])
+    r = np.array(sorted(v["rows"]), float)
+    return trtrade._stamp(day, v["ts"]), float(v["spot"]), r[:, 0], {"gex": (r[:, 1], r[:, 2]), "dex": (r[:, 3], r[:, 4])}
+
+
+def _on_disk(ticker, day, ask, name):
+    """Câu trả lời của nguồn cho mốc `ask` của phiên cũ đã nằm trong kho trên đĩa chưa (trtrade._kept)."""
+    return (trtrade.STORE / "past" / ticker / day.isoformat() / f"gex_{ask:%H%M}_{name}_{trtrade.BAND}.json.gz").exists()
 
 
 def _table(ticker, exp, day, ask, ttl):
@@ -110,7 +139,7 @@ def _table(ticker, exp, day, ask, ttl):
     Kỳ nguồn không có thì 30 phút sau mới hỏi lại: trtrade1 chỉ có kỳ 0DTE của GLD, hỏi lại các kỳ kia mỗi lần mất gần một
     phút. Riêng trước 10:00 thì mốc 5 phút sau hỏi lại ngay, vì kỳ mới niêm yết lên muộn (QQQ kỳ 05/01/2027 ngày
     22/12/2026: 09:35 chưa có, 09:40 có)."""
-    if time.time() < _missing.get((ticker, exp, day), 0):
+    if time.time() < _missing.get((ticker, exp, day), 0) or trtrade.over(day) and (exp - day).days > ASK_DAYS:
         return None
     try:
         return trtrade.one_expiry(ticker, exp, day, ask, ttl)
@@ -128,11 +157,16 @@ def _all_tables(ticker, exps, day, ask):
     k = (ticker, day, tuple(exps))
 
     def load():
+        old = trtrade.over(day)
+        ask_one = lambda e: old and e != day and not _on_disk(ticker, day, ask, e) and _saved(ticker, e, day) or _table(ticker, e, day, ask, 600)
         try:
             with ThreadPoolExecutor(4) as ex:
-                got = list(ex.map(lambda e: _table(ticker, e, day, ask, 600), exps))
-            old = _tables.get(k, (None, [None] * len(exps)))[1]
-            got = [n or o or n for n, o in zip(got, old)]
+                got = list(ex.map(ask_one, exps[:3]))
+                # Phiên cũ mà hai kỳ ngay sau 0DTE đều không có thì nguồn không còn kỳ nào khác (08, 09/12/2026; GLD): khỏi hỏi cả chục kỳ
+                skip = old and len(got) == 3 and got[1] is None and got[2] is None
+                got += [None] * len(exps[3:]) if skip else list(ex.map(ask_one, exps[3:]))
+            last = _tables.get(k, (None, [None] * len(exps)))[1]
+            got = [n or o or n for n, o in zip(got, last)]
             _tables[k] = (ask, got, time.time() + 20 if any(g is False for g in got) else math.inf)
         finally:
             _busy.discard(k)
@@ -160,17 +194,22 @@ def lack_note(q):
         wait and f"đang tải thiếu {wait} kỳ hạn, các mức có thể đổi khi tải xong") if x) or None
 
 
-def _book(ticker, scope, dead=True):
-    """(hợp đồng, kỳ hạn, giờ số, now) của phiên mới nhất: strike, dấu, OI suy ra, khối lượng (luôn 0), IV, ngày đáo hạn,
-    tỉ lệ forward/spot. dead=False: sang ngày mới thì bỏ kỳ đã đáo hạn cùng phiên."""
-    q = now(ticker)
+def _book(ticker, scope, dead=True, session=None):
+    """(hợp đồng, kỳ hạn, giờ số, now) của phiên mới nhất, hoặc của phiên cũ `session`: strike, dấu, OI suy ra, khối lượng (luôn 0), IV,
+    ngày đáo hạn, tỉ lệ forward/spot. dead=False: sang ngày mới thì bỏ kỳ đã đáo hạn cùng phiên."""
+    q = now(ticker, session)
     day, at = q["day"], q["at"]
     iv = trtrade.session_surface(ticker, day)["points"]
+    own = _own_frame(ticker, day) if session else None
+    if own and day not in iv:  # 09/12/2026: nguồn không còn IV của kỳ 0DTE, chỉ còn khung từng phút
+        iv, q["guess"] = {day: iv[min(iv)], **iv}, True
     first = day if dead or not trtrade.over(day) else day + dt.timedelta(1)
     exps = [e for e in iv if e >= first][:SCOPES[scope]]
     ask = trtrade.ask_time(day)
     ask5 = ask if ask.time() >= trtrade.last(day) else ask - dt.timedelta(minutes=ask.minute % 5)  # OI đứng yên cả ngày
     got = _all_tables(ticker, exps, day, ask5)
+    if own and exps[0] == day and not got[0]:  # 08 và 09/12/2026: nguồn không còn bảng cuối phiên, lấy khung cuối cùng
+        got = [own, *got[1:]]
     if not dead and got and all(f is None for f in got) and first > day:  # GLD sáng hôm sau: kỳ duy nhất nguồn có đã đáo hạn, giữ số phiên vừa rồi
         return _book(ticker, scope)
     q.update(ticker=ticker, want=len(exps), gone=sum(f is None for f in got), wait=sum(f is False for f in got))
@@ -197,6 +236,14 @@ def _book(ticker, scope, dead=True):
     b["round"] = _round(ticker, b["k"], b["exp"] - day.toordinal())
     b["same_day"] = (b["exp"] == day.toordinal()).astype(float)
     return b, exps, at, q
+
+
+def _own_frame(ticker, day):
+    """Khung 0DTE cuối cùng của phiên, cùng dạng với trtrade.one_expiry; None khi phiên không có."""
+    try:
+        return trtrade.frames(ticker, day)[-1][:4]
+    except SourceError:
+        return None
 
 
 def _years(exp_ord, at):
@@ -421,6 +468,16 @@ def volume_est(ks, prices):
     return call / len(EST_CONFIGS), put / len(EST_CONFIGS)
 
 
+def _dropped(ticker, day):
+    """Phiên cũ mà API không còn giữ greek (nguồn giữ khoảng 10 phiên): chỉ còn thứ đã lưu trên đĩa, hỏi nữa cũng vô ích."""
+    if not trtrade.over(day):
+        return False
+    try:
+        return not any(d["date"] == day.isoformat() and d.get("gex") for d in trtrade._get("history", 300, ticker=ticker).get("days") or [])
+    except SourceError:
+        return False
+
+
 def far_part(ticker, day, exps, until):
     """(giá lúc chụp, strike, GEX ròng) của các kỳ trtrade1 không trả riêng: bản gộp mọi kỳ trừ các kỳ trong `exps` lấy cùng mốc.
     Dùng bản gộp đầu tiên của phiên cho cả ngày, vì phần này gần như đứng yên (24/12/2026, strike 650: -369 triệu lúc 09:33, -351 triệu
@@ -428,10 +485,15 @@ def far_part(ticker, day, exps, until):
     k = (ticker, day)
     if k in _far:
         return _far[k]
-    for _ in range(6):
+    left, lost = 6, _dropped(ticker, day)
+    while left:
         ask = _far_at.get(k) or dt.datetime.combine(day, dt.time(9, 35), ET)
         if ask > until or ask.time() > dt.time(16):
             return None
+        if lost and not _on_disk(ticker, day, ask, "all"):
+            _far_at[k] = ask + dt.timedelta(minutes=5)
+            continue
+        left -= 1
         q = dict(ticker=ticker, date=day.isoformat(), minute=f"{ask:%H:%M}", expiry="all", band=trtrade.BAND)
         try:
             g = trtrade._get("gex", 600, **q)["gex"]
@@ -452,8 +514,6 @@ def far_part(ticker, day, exps, until):
                         if x in rows:
                             rows[x] -= v
                 ks = np.array(sorted(rows))
-                for old in [x for x in _far if x[0] == ticker]:
-                    _far.pop(old)
                 _far[k] = float(g["spot"]), ks, np.array([rows[x] for x in ks])
                 return _far[k]
         _far_at[k] = ask + dt.timedelta(minutes=5)
@@ -461,17 +521,25 @@ def far_part(ticker, day, exps, until):
 
 
 def far_ready(ticker, day, exps, now):
-    """Phần kỳ xa nếu đã tải xong, không thì None và tải ở nền (khoảng 20 lượt hỏi, một lần mỗi phiên). Chưa được thì một phút sau thử lại."""
+    """Phần kỳ xa nếu đã tải xong, không thì None và tải ở nền (khoảng 20 lượt hỏi, một lần mỗi phiên). Chưa được thì một phút sau thử lại.
+    Phiên cũ trong Replay thì chờ tải xong, tối đa 45 giây: số không được đổi giữa lúc đang so (17/12/2026 11:00, CR 670 rồi mới thành 680)."""
     k, job = (ticker, day), ("far", ticker, day)
-    if k not in _far and job not in _busy and time.time() >= _far_wait.get(k, 0):
-        def load():
-            try:
-                far_part(ticker, day, exps, now)
-            finally:
-                _far_wait[k] = time.time() + 60
-                _busy.discard(job)
-        _busy.add(job)
-        threading.Thread(target=load, daemon=True).start()
+    old = k not in _far and day < trtrade.session_day(ticker)
+    def load():
+        try:
+            for _ in range(3 if old else 1):
+                if far_part(ticker, day, exps, now):
+                    break
+        finally:
+            _far_wait[k] = time.time() + 60
+            _busy.discard(job)
+    with _far_gate:
+        if k not in _far and job not in _busy and time.time() >= _far_wait.get(k, 0):
+            _busy.add(job)
+            _far_job[k] = threading.Thread(target=load, daemon=True)
+            _far_job[k].start()
+    if old and hasattr(_far_job.get(k), "join"):  # bản chạy trong trình duyệt (pages/desk.py) không có luồng để chờ
+        _far_job[k].join(45)
     return _far.get(k)
 
 
@@ -524,16 +592,19 @@ def nearest_rows(ks, spot, n=HEAT_ROWS):
     return np.sort(ks[np.argsort(np.abs(ks - spot), kind="stable")[:n]])
 
 
-def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
-    """Lưới theo `greek`, `scope` và `mode`. Các mức không đổi theo lựa chọn đó: CR, PS, wall 2, 3 và flip lấy từ GEX
-    mọi kỳ hạn CỘNG DỒN từ 09:30 (heat_levels). Tính trên lưới của mẫu, khung 5m, quy tắc khớp CR và PS 234/234 cột, flip
-    198/200 cột (16, 18, 21/12/2026). Nhưng trtrade1 không có khối lượng 0DTE nên số của mình chỉ từ OI và CHƯA đạt 95% (docs/doi-chieu-heat-tracker.md)."""
+def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex", session=None):
+    """Lưới của phiên mới nhất, hoặc của phiên cũ `session` (cùng phép tính, số của đúng ngày đó). Lưới theo `greek`, `scope` và `mode`. CR, PS, wall 2, 3 và flip lấy từ chính `greek` đó, mọi kỳ hạn CỘNG DỒN từ 09:30 (heat_levels),
+    không đổi theo `scope` và `mode`. Tính trên lưới GEX của mẫu, khung 5m, quy tắc khớp CR và PS 234/234 cột, flip
+    198/200 cột (16, 18, 21/12/2026). Nhưng trtrade1 không có khối lượng 0DTE nên số của mình chỉ từ OI và CHƯA đạt 95% (docs/doi-chieu-heat-tracker.md).
+    DEX, VEX, CHEX dùng nguyên quy tắc của GEX, vì mẫu đổi cả mức theo greek (đọc 26/12/2026). Ở đây CHEX KHÔNG đảo dấu như trang Exposure
+    (exposure.greek_levels): mẫu 21/12 12:00 khung 5m ghi CR 670, PS 680, đúng là strike dương nhất và âm nhất. Đó là cặp số duy nhất để so.
+    Phần kỳ xa, khối lượng ước lượng và GWAP est. chỉ có cho GEX."""
     if mode == "volume":
         raise SourceError(NO_VOLUME)
-    full, _all, at, q = _book(ticker, "all")
-    front, fexp, *_ = _book(ticker, "0dte")
+    full, _all, at, q = _book(ticker, "all", session=session)
+    front, fexp, *_ = _book(ticker, "0dte", session=session)
     full, front = _plain(full), _plain(front)
-    b, exps = (full, _all) if scope == "all" else (front, fexp) if scope == "0dte" else _book(ticker, scope)[:2]
+    b, exps = (full, _all) if scope == "all" else (front, fexp) if scope == "0dte" else _book(ticker, scope, session=session)[:2]
     b = _plain(b) if b is not full and b is not front else b
     spot, today = q["spot"], q["day"]
     points, kept = trtrade.held(trtrade.spots(ticker, today))
@@ -553,10 +624,11 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
     total = np.zeros(len(sum_ks))
     need, hold, hold2 = max(1, math.ceil(HEAT_FLIP_HOLD / minutes)), [], []
     minute_at = np.array([t for t, _ in points])
-    far = far_ready(ticker, today, _all, dt.datetime.now(ET)) if ticker in FAR_TICKERS and points else None
+    wants_far = greek == "gex" and ticker in FAR_TICKERS and bool(points)
+    far = far_ready(ticker, today, _all, dt.datetime.now(ET)) if wants_far else None
     far_net = np.interp(sum_ks, far[1], far[2]) * np.isin(sum_ks, far[1]) if far else np.zeros(len(sum_ks))
     far_sum = np.zeros(len(sum_ks))
-    guess = volume_est(sum_ks, [p for _, p in points]) if ticker in EST_TICKERS and f0 == today and points else None
+    guess = volume_est(sum_ks, [p for _, p in points]) if greek == "gex" and ticker in EST_TICKERS and f0 == today and points else None
     total2, raw2, est = np.zeros(len(sum_ks)), [], {"flips": [], "walls": [], "grid": [], "note": EST_NOTE} if guess else None
     for j, x in enumerate(live):
         # Nến cuối chưa đóng: dùng giờ của số mới nhất, nhưng không sớm hơn đầu nến.
@@ -571,13 +643,13 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
             c, p = fl if mode == "live" and greek == "gex" else front_sides(front, f0, fks, px, when, nowf, mode, fr, greek)
             cell = (c + p)[show]
         else:  # cùng cách tính với các mức bên dưới: kỳ 0DTE lấy từ khung của phút đó, các kỳ khác từ OI
-            gk, gc, gp = _all_sides(b, front, f0, px, when, fr, greek, nowf, mode)
+            gk, gc, gp = both = _all_sides(b, front, f0, px, when, fr, greek, nowf, mode)
             cell = np.zeros(len(ks))
             at_k = np.searchsorted(ks, gk)
             on = (at_k < len(ks)) & (ks[np.minimum(at_k, len(ks) - 1)] == gk)
             cell[at_k[on]] = (gc + gp)[on]
         grid.append(vol._list(cell, 0))
-        ak, ac, ap = _all_sides(full, front, f0, px, when, fr, "gex", nowf)
+        ak, ac, ap = both if b is full and mode == "live" else _all_sides(full, front, f0, px, when, fr, greek, nowf)
         total[np.searchsorted(sum_ks, ak)] += ac + ap
         far_sum += far_net * (px / far[0]) ** 2 if far else 0
         up, dn, _ = heat_levels(sum_ks, total + FAR_SHARE * far_sum, px)
@@ -585,12 +657,11 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
         raw.append(turn)
         flips.append([x[0], vol._r(heat_flip(raw, px), 2), vol._r(turn, 3)])  # [giờ, số hiện ra, chỗ đổi dấu chưa làm mượt]
         wall_path.append([x[0], up, dn])
-        if est:  # cùng cách tính mức, cộng thêm khối lượng ước lượng ở phía ngoài tiền; số chính ở trên không đổi
+        if est:  # cùng cách tính mức, cộng thêm khối lượng ước lượng ở phía ngoài tiền; số chính ở trên không đổi. Chỉ GEX: cộng vào ô DEX, VEX, CHEX thì lệch mẫu hơn (đo 23/12)
             m = int(np.searchsorted(minute_at, end)) - 1
             total2[np.searchsorted(sum_ks, ak)] += ac + ap
             total2 += frame_unit(fr, sum_ks, px) * np.where(sum_ks > px, guess[0][m], -guess[1][m])
-            if greek == "gex":  # DEX, VEX, CHEX: cộng ước lượng vào ô làm lệch mẫu nhiều hơn (đo 23/12), nên để lưới thường
-                est["grid"].append(vol._list(cell + est_cell(fr, ks, px, *(np.interp(ks, sum_ks, v[m]) for v in guess)), 0))
+            est["grid"].append(vol._list(cell + est_cell(fr, ks, px, *(np.interp(ks, sum_ks, v[m]) for v in guess)), 0))
             up, dn2, _ = heat_levels(sum_ks, total2 + FAR_SHARE * far_sum, px)
             # Có kỳ xa thì put wall giữ số chính (8 phiên: PS 90%, dùng ước lượng còn 73%); không có thì ước lượng vẫn hơn (5 phiên: 73 so với 56%).
             dn = dn if far else dn2
@@ -600,19 +671,22 @@ def heat(ticker, scope="0dte", mode="live", minutes=5, greek="gex"):
             est["walls"].append([x[0], up, dn])
     gwaps = [[x[0], None] for x in live]  # GWAP cần khối lượng từng hợp đồng (hàm gwap)
     mean = gwap_est(points)
-    gwaps_est = [[x[0], vol._r(mean[i - 1], 2) if i else None] for x in live for i in [int(np.searchsorted(minute_at, x[0] + step))]]
+    # GWAP của mẫu đổi theo greek, còn đường ước lượng mới đo với GWAP của GEX: greek khác thì để trống.
+    gwaps_est = [[x[0], vol._r(mean[i - 1], 2) if i and greek == "gex" else None] for x in live for i in [int(np.searchsorted(minute_at, x[0] + step))]]
 
+    gwap_note = "đường GWAP est. là ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm" if greek == "gex" else f"GWAP est. chỉ làm cho GEX, nên {greek.upper()} để trống"
+    greek_note = None if greek == "gex" else f"CR, PS, wall và flip của {greek.upper()} tính theo quy tắc của GEX, chưa đủ số mẫu để chấm; không có phần kỳ xa của trtrade1"
     fr = frames[-1] if frames else None
     allk, call, put = _all_sides(full, front, f0, spot, at, fr, "gex")
     net = call + put
     return {
-        "ticker": ticker, "spot": vol._r(spot, 2), "scope": scope, "mode": mode, "greek": greek, "minutes": minutes,
+        "ticker": ticker, "session": today.isoformat(), "spot": vol._r(spot, 2), "scope": scope, "mode": mode, "greek": greek, "minutes": minutes,
         "unit": "usd",
         "option_time": at.isoformat(timespec="seconds"), "expiries": [e.isoformat() for e in exps],
         "levels": {"call_walls": wall_path[-1][1], "put_walls": wall_path[-1][2], "flip": flips[-1][1],
                    "gwap": None,
                    "net_gex": vol._r(net.sum(), 0), "gross_gex": vol._r(np.abs(call).sum() + np.abs(put).sum(), 0)},
-        **coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, lack_note(q), NO_FAR if points and ticker in FAR_TICKERS and not far else None, f"trtrade1 không có ảnh ở {len(kept)} phút, giữ số của phút liền trước" if kept and minutes == 1 else None, NO_VOLUME + ", nên không có GWAP; đường GWAP est. là ước lượng từ giá, trên QQQ lệch trung bình khoảng 2 điểm") if x),
+        **coverage(q), "source": "trtrade1", "source_note": "; ".join(x for x in (why, MATCH_NOTE if greek == "gex" and ticker in EST_TICKERS else None, lack_note(q), NO_FAR if wants_far and not far else None, f"trtrade1 không có ảnh ở {len(kept)} phút, giữ số của phút liền trước" if kept and minutes == 1 else None, OLD_IV if q.get("guess") else None, greek_note, f"{NO_VOLUME}, nên không có GWAP; {gwap_note}") if x),
         "gex_time": et(fr[0]).isoformat(timespec="seconds") if fr else at.isoformat(timespec="seconds"),
         "volume_time": None, "realtime_columns": real, "held_minutes": kept,
         "strikes": vol._list(ks, 2), "times": [x[0] for x in live], "grid": grid,

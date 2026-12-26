@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/; worker-src blob:; connect-src 'self' https://trtrade1.xyz https://cdn.jsdelivr.net/pyodide/ https://fastly.jsdelivr.net/pyodide/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src https://s.tradingview.com; base-uri 'none'; form-action 'none'">
+<title>Option Desk</title>
+<style>
+html,body{margin:0;background:#000;color:#e8ecf4;color-scheme:dark}
+#door{max-width:26rem;margin:0 auto;padding:18vh 20px 40px;font:16px/1.6 system-ui,sans-serif}
+#door[hidden]{display:none}
+#door h1{margin:0 0 8px;font-size:32px;line-height:1.15}
+#door p{margin:0 0 20px;color:#c0c7d4}
+#door label{display:block}
+#key{box-sizing:border-box;width:100%;height:46px;margin:6px 0 12px;padding:0 12px;border:1px solid #3a4152;border-radius:8px;background:#0f1219;color:inherit;font:16px ui-monospace,monospace}
+#door label.keep{display:flex;gap:10px;align-items:center;min-height:44px;color:#c0c7d4}
+#keep{width:18px;height:18px}
+#go{width:100%;height:46px;margin-top:8px;border:0;border-radius:8px;background:#e8ecf4;color:#0a0b0f;font:600 16px system-ui,sans-serif;cursor:pointer}
+#go:disabled{opacity:.5;cursor:default}
+#key:focus-visible,#go:focus-visible,#keep:focus-visible{outline:2px solid #7aa7ff;outline-offset:2px}
+#say{min-height:1.6em;margin-top:14px}
+#say.bad{color:#ffb347}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<form id="door">
+<h1>Option Desk</h1>
+<p>Nhập key trtrade1 để xem số thời gian thực. Key chỉ nằm trong trình duyệt này và chỉ gửi tới trtrade1.</p>
+<label for="key">Key trtrade1</label>
+<input id="key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+<label class="keep"><input id="keep" type="checkbox" checked> Nhớ key trên trình duyệt này</label>
+<button id="go">Mở</button>
+<p id="say" role="status"></p>
+</form>
+<script type="module" src="desk.js"></script>
+</body>
+</html>

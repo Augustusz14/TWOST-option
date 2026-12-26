@@ -11,7 +11,8 @@ export const LAYERS = [
 
 // Giá trị mặc định của hộp cài đặt (contracts/heat-tracker-settings.md).
 // Mẫu: Heat Tracker mới thêm có GWAP tắt (quan-sat-mau.md); All bật cả GWAP.
-export const HEAT = { greek: "gex", w1: true, w2: true, w3: true, flip: true, gwap: false, estVol: false, type: "line", n: 5, show: "value", at: "right", hold: true, labels: true,
+// estVol bật sẵn: người dùng chọn ngày 26/12/2026, tên mức vẫn kèm "est.".
+export const HEAT = { greek: "gex", w1: true, w2: true, w3: true, flip: true, gwap: false, estVol: true, type: "line", n: 5, show: "value", at: "right", hold: true, labels: true,
   colours: "theme", pos: "#00d4ff", neg: "#ffb347", intensity: 0.684, strength: 1, dotCut: 0, dotStrength: 1, opacity: 0, cCall: "#00d4ff", cPut: "#ffb347", cFlip: "#a78bfa", cGwap: "#e8ecf4", scale: true, status: true, from: "1m", to: "M" };
 
 // Ô dương đậm thì sáng dần sang màu nóng. Hai cặp đầu đo trên mẫu; màu khác thì pha thêm trắng.
@@ -180,7 +181,8 @@ const dotOf = (barWidth) => Math.min(barWidth, 7);
 // Hàng của một mức: đúng 10% khoảng cách, thu nhỏ thì ít nhất 2 px (quầng sáng bên dưới cộng thêm phần còn lại).
 const levelLineOf = (gap) => Math.max(2, gap * 0.1);
 // Ánh sáng cộng thêm trên hàng của một mức: [nới ra mỗi bên bao nhiêu px, độ đậm], ngoài cùng là quầng mờ.
-const WALL_LIGHT = [[0, 0.266], [0.8, 0.008], [1.6, 0.005], [2.4, 0.004], [3.2, 0.003]];
+// Lõi của mức 1 và của mức 2, 3: đọc thẳng từ lệnh vẽ của mẫu 26/12/2026 (0,32 rồi 0,19; 0,17 rồi 0,10), gần số đo điểm ảnh trước đó (0,532 và 0,266).
+const WALL_CORE = [0.51, 0.27], WALL_LIGHT = [[0.8, 0.008], [1.6, 0.005], [2.4, 0.004], [3.2, 0.003]];
 
 // Ô lưới tại một điểm trên chart, cho tooltip: { strike, value, time } hoặc null.
 export function cellAt(data, t, price, y) {
@@ -266,7 +268,7 @@ function wallRows(ctx, data, view, y, S) {
     const cy = y(k);
     if (![S.w1, S.w2, S.w3][i] || cy == null || cy < view.top || cy > view.bottom) return;
     ctx.fillStyle = color;
-    for (const [extra, a] of WALL_LIGHT) { ctx.globalAlpha = i ? a : 2 * a; ctx.fillRect(from, cy - bar / 2 - extra, view.right - from, bar + 2 * extra); }
+    for (const [extra, a] of [[0, i ? WALL_CORE[1] : WALL_CORE[0] / 2], ...WALL_LIGHT]) { ctx.globalAlpha = i ? a : 2 * a; ctx.fillRect(from, cy - bar / 2 - extra, view.right - from, bar + 2 * extra); }
   });
   ctx.restore();
 }
@@ -279,20 +281,20 @@ export function drawIndicator(ctx, data, view, { on = {}, convert = (p) => p, di
   const dots = on.heat !== false ? heatLayer(ctx, data, view, y, S) : [];
   if (on.heat !== false && on.walls !== false && data.times.length) wallRows(ctx, data, view, y, S);
   // Đường flip và GWAP của mẫu nằm trên nến, nên chỉ tính điểm ở đây; drawLevels vẽ, sau khi chart chủ đã vẽ nến.
-  const paths = [], path = (pts, color, dash, width) => {
+  const paths = [], path = (pts, color, dash, width, more) => {
     const at = pts.map(([t, p]) => { const x = view.xOf(t), yy = p == null ? null : y(p); return x == null || yy == null ? null : [x, yy]; });
-    paths.push({ at, color, dash, width });
+    paths.push({ at, color, dash, width, ...more });
     return at.findLast(Boolean)?.[1] ?? null;
   };
-  if (show("flip")) path(flipPath(data.flips), S.cFlip, [], 2);
+  if (show("flip")) path(flipPath(data.flips), S.cFlip, [], 2, { under: 4.5 });
   if (show("gwap")) {
     // Không có GWAP thật thì vẽ đường ước lượng từ giá (gwaps_est), nét chấm thưa và luôn ghi "est.".
     const guess = data.gwaps.every((g) => g[1] == null) && data.gwaps_est?.some((g) => g[1] != null);
-    const at = guess ? path(data.gwaps_est, S.cGwap, [2, 5], 1.4) : path(data.gwaps, S.cGwap, [6, 4], 1.4);
-    if (guess) { if (inside(at)) say(ctx, "GWAP est.", left + 4, at + 3, COLORS.dim, "left", 9); }
-    else if (inside(at)) say(ctx, "GWAP", left + 4, at + 3, COLORS.dim, "left", 9);
+    const at = guess ? path(data.gwaps_est, S.cGwap, [2, 5], 1.4, { alpha: 0.75 }) : path(data.gwaps, S.cGwap, [6, 4], 1.4, { alpha: 0.75 });
+    if (guess) { if (inside(at)) say(ctx, "GWAP est.", left + 4, at + 3, COLORS.dim, "left", 9 * (view.k || 1)); }
+    else if (inside(at)) say(ctx, "GWAP", left + 4, at + 3, COLORS.dim, "left", 9 * (view.k || 1));
     // Bật GWAP mà nguồn không có số: ghi lý do ở góc dưới trái, không vẽ đường nào.
-    else if (data.gwaps.length && data.gwaps.every((g) => g[1] == null)) say(ctx, `GWAP – ${reason(data, "GWAP")}`, left + 4, bottom - 6, COLORS.dim, "left", 9);
+    else if (data.gwaps.length && data.gwaps.every((g) => g[1] == null)) say(ctx, `GWAP – ${reason(data, "GWAP")}`, left + 4, bottom - 6, COLORS.dim, "left", 9 * (view.k || 1));
   }
   ctx.restore();
   const out = levelsOf(data, on, S).map((l) => ({ ...l, value: convert(l.price), y: y(l.price), visible: inside(y(l.price)), digits }));
@@ -301,13 +303,15 @@ export function drawIndicator(ctx, data, view, { on = {}, convert = (p) => p, di
   return out;
 }
 
-// Danh sách mức giá để chart chủ gắn nhãn. tag: có nhãn màu trên trục giá.
+// Tên nhãn flip theo greek của lưới, đọc trên mẫu 26/12/2026.
+const FLIP_NAME = { gex: "GAMMA FLIP", dex: "DELTA FLIP", vex: "VANNA FLIP", chex: "CHARM FLIP" };
+// Danh sách mức giá để chart chủ gắn nhãn. tag: có nhãn màu trên trục giá; wall 2 và 3 không có, như mẫu.
 export function levelsOf(data, on = {}, style = HEAT) {
   const S = { ...HEAT, ...style }, L = data.levels, out = [], wall = [S.w1, S.w2, S.w3], est = data.estOn ? " est." : "";
   if (on.walls !== false) {
     L.call_walls.forEach((p, i) => wall[i] && out.push({ name: (i ? `CALL WALL ${i + 1}` : "CALL RESISTANCE") + est, price: p, color: S.cCall, main: !i, tag: !i }));
     L.put_walls.forEach((p, i) => wall[i] && out.push({ name: (i ? `PUT WALL ${i + 1}` : "PUT SUPPORT") + est, price: p, color: S.cPut, main: !i, tag: !i }));
   }
-  if (on.flip !== false && S.flip && L.flip != null) out.push({ name: "GAMMA FLIP" + est, price: L.flip, color: S.cFlip, main: true, tag: true });
+  if (on.flip !== false && S.flip && L.flip != null) out.push({ name: (FLIP_NAME[data.greek] || FLIP_NAME.gex) + est, price: L.flip, color: S.cFlip, main: true, tag: true, flip: true });
   return out;
 }

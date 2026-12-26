@@ -9,11 +9,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import eod, exposure, gex, triggers, volatility as vol
+from . import eod, exposure, gex, trtrade, triggers, volatility as vol
 from .base import SourceError
 
 HOST, PORT = "127.0.0.1", 8765
 PANEL = (Path(__file__).resolve().parent.parent / "panel").resolve()
+CACHE_MOST = 80
 _cache, _locks, _guard = {}, {}, threading.Lock()
 
 
@@ -27,6 +28,8 @@ def cached(key, ttl, fn):
             return hit[1]
         val = fn()
         _cache[key] = (time.time(), val)
+        for old in sorted(_cache.copy(), key=lambda k: _cache[k][0])[:-CACHE_MOST]:  # xem qua nhiều phiên cũ thì bỏ bớt lưới cũ nhất
+            _cache.pop(old, None)
         return val
 
 
@@ -37,10 +40,37 @@ def _int(q, name, default, allowed):
     return v
 
 
+def _past(t, q, latest=False):
+    """Phiên cũ mà `session` chỉ tới, None khi bỏ trống hoặc là phiên mới nhất (latest=True thì vẫn trả ngày đó).
+    Ngày nguồn không có số thì báo lỗi, không lấy ngày khác thay."""
+    day = exposure._session(t, q.get("session", [""])[0].strip())
+    if day is None or day == trtrade.session_day(t) and not latest:
+        return None
+    if day not in trtrade.sessions(t):
+        raise ValueError(f"trtrade1 không có số của {t} phiên {day}")
+    return day
+
+
+def past_bars(ticker, interval, day):
+    """Như exposure.bars nhưng dừng ở phiên cũ `day`: khung 1 và 3 phút lấy năm phiên cuối tính tới ngày đó."""
+    n = exposure.INTERVALS[interval]
+    days = [d for d in trtrade.sessions(ticker) if d <= day]
+    rows = [r for d in (days[-5:] if n in (1, 3) else days) for r in trtrade.bars(trtrade.held(trtrade.spots(ticker, d))[0], n)]
+    return {"ticker": ticker, "interval": interval, "session": day.isoformat(), "step": n * 60, "columns": ["t", "open", "high", "low", "close", "volume"],
+            "source": "trtrade1", "source_note": "Một giá mỗi phút, chỉ trong giờ chính; không có khối lượng",
+            "rows": [[r[0], *(vol._r(v, 2) for v in r[1:5]), 0] for r in rows[-3000:]]}
+
+
 def api(path, q):
     t = q.get("ticker", ["QQQ"])[0].upper()
     if t not in vol.TICKERS:
         raise ValueError(f"ticker phải là một trong {list(vol.TICKERS)}")
+    if path == "/api/sessions":  # các phiên Replay mở được, cũ trước mới sau
+        return {"ticker": t, "days": [d.isoformat() for d in trtrade.sessions(t)], "source": "trtrade1"}
+    if path == "/api/bars" and q.get("interval", ["5m"])[0] not in ("D", "W") and q.get("interval", ["5m"])[0] in exposure.INTERVALS:
+        day, i = _past(t, q), q.get("interval", ["5m"])[0]
+        if day:
+            return cached(("bars", t, i, day), 3600, lambda: past_bars(t, i, day))
     hit = exposure.route(path, t, q)
     if hit:
         return cached(*hit)
@@ -60,12 +90,14 @@ def api(path, q):
         if greek not in exposure.GREEKS:
             raise ValueError(f"greek thuộc {list(exposure.GREEKS)}")
         m = _int(q, "minutes", 5, gex.HEAT_MINUTES)
-        return cached(("heat", t, scope, mode, greek, m), 25, lambda: gex.heat(t, scope, mode, m, greek))
+        day = _past(t, q)
+        return cached(("heat", t, scope, mode, greek, m, day), 25, lambda: gex.heat(t, scope, mode, m, greek, day))
     if path == "/api/gex/eod":
         greek = q.get("greek", ["gex"])[0]
         if greek not in eod.GREEKS:
             raise ValueError(f"greek thuộc {list(eod.GREEKS)}")
-        return cached(("eod", t, greek), 300, lambda: eod.levels(t, greek))
+        day = _past(t, q, latest=True)  # Replay phiên vừa đóng cửa: mức phải là của lần đóng cửa trước đó, chưa phải của chính phiên này
+        return cached(("eod", t, greek, day), 300, lambda: eod.levels(t, greek, day))
     if path == "/api/triggers":
         return triggers.view(t)
     return None

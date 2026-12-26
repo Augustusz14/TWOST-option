@@ -54,16 +54,17 @@ export function reason(d, word) {
   return s.split("; ").find((x) => x.includes(word)) || s || "the source has no number for this";
 }
 
+// Khoảng cách hai nhãn ở cỡ chữ 1. view.k (bỏ trống là 1) phóng chữ nhãn trên màn rộng: 1 là đúng cỡ đo trên mẫu.
 export const LABEL_GAP = 11;
 
-// Đường nối thẳng, viền tối 1 px mỗi bên để đọc được khi đi ngang nến (đo trên mẫu 16/12: nét 2 px, cả viền 4 px).
+// Đường nối thẳng. Đọc từ lệnh vẽ của mẫu 26/12/2026: flip nét 2 px trên nền đen 0,7 dày 4,5 px; GWAP nét 1,4 px, đậm 0,75, không có nền.
 function drawPaths(ctx, paths, view) {
   clip(ctx, view); ctx.lineJoin = ctx.lineCap = "round";
-  for (const { at, color, dash, width } of paths || []) {
+  for (const { at, color, dash, width, under = 0, alpha = 1 } of paths || []) {
     const line = new Path2D();
     at.forEach((p, i) => p && (at[i - 1] ? line.lineTo(...p) : line.moveTo(...p)));
-    ctx.strokeStyle = COLORS.bg; ctx.lineWidth = width + 2; ctx.stroke(line);
-    ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(line); ctx.setLineDash([]);
+    if (under) { ctx.strokeStyle = "rgba(0,0,0,.7)"; ctx.lineWidth = under; ctx.stroke(line); }
+    ctx.globalAlpha = alpha; ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(line); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -72,30 +73,36 @@ function drawPaths(ctx, paths, view) {
 // Nhãn Dots như mẫu: luôn kèm strike ("677 +$1.07B", ô lớn nhất cột thì "Peak 678 +$1.94B"). Mép phải và mép trái nằm trên
 // đường của strike 6 px, cao hơn nhãn mức 2 px (đo mép phải, ảnh 1m phóng to 22/12; mép trái suy ra); nến cuối thì nằm giữa hàng, ngay bên phải nến, hết chỗ thì dồn về mép phải. Nhãn mức vẽ sau, đè lên nhãn Dots.
 export function drawLevels(ctx, levels, view) {
-  const { left, right, top, bottom } = view, X = right - 6, inside = (v) => v != null && v >= top && v <= bottom;
+  const { left, right, top, bottom, k = 1 } = view, X = right - 6, size = 9.5 * k, step = LABEL_GAP * k, inside = (v) => v != null && v >= top && v <= bottom;
   drawPaths(ctx, levels.paths, view);
   ctx.save();
   for (const d of levels.dots || []) {
     const up = d.y < top, off = !inside(d.y), s = `${off ? (up ? "▲ " : "▼ ") : ""}${d.peak ? "Peak " : ""}${num(d.price)} ${d.text}`;
     if (d.y == null || (off && !d.peak)) continue;
     // Ô lớn nhất cột nằm ngoài khung thì vẫn ghi, ghim ở mép (đọc trên mẫu, Replay 23/12: chân chữ cách mép trên 12 px, mép dưới 5 px); hàng khác thì bỏ.
-    const yy = off ? (up ? top + 12 : bottom - 5) : d.y - 6, a = d.peak ? (off ? 0.95 : 1) : 0.85;
-    if (d.at === "left") say(ctx, s, left + 6, yy, d.color, "left", 9.5, a);
-    else if (off || d.at === "right" || d.x == null) say(ctx, s, X, yy, d.color, "right", 9.5, a);
+    const yy = off ? (up ? top + 12 * k : bottom - 5) : d.y - 6, a = d.peak ? (off ? 0.95 : 1) : 0.85;
+    if (d.at === "left") say(ctx, s, left + 6, yy, d.color, "left", size, a);
+    else if (off || d.at === "right" || d.x == null) say(ctx, s, X, yy, d.color, "right", size, a);
     else {
-      const x = d.x + view.barWidth / 2 + 6.5, room = s.length * 5.9 <= X - x;
-      say(ctx, s, room ? x : X, d.y + 3, d.color, room ? "left" : "right", 9.5, a);
+      const x = d.x + view.barWidth / 2 + 6.5, room = s.length * 5.9 * k <= X - x;
+      say(ctx, s, room ? x : X, d.y + 3 * k, d.color, room ? "left" : "right", size, a);
     }
   }
-  const text = (l) => `${l.name} ${l.name.startsWith("GAMMA FLIP") ? l.value.toFixed(l.digits) : num(l.value)}`;
+  const text = (l) => `${l.name} ${l.flip ? l.value.toFixed(l.digits) : num(l.value)}`;
+  // Nhãn mức như mẫu (đọc 26/12/2026): chữ không viền; trong khung thì lót nền đen 0,6 cao 11 px, rộng hơn chữ 3 px mỗi bên, ngoài khung thì không có nền.
+  const tag = (s, y, color, alpha, back) => {
+    ctx.font = `${size}px ${MONO}`; ctx.textAlign = "right"; ctx.textBaseline = "alphabetic";
+    if (back) { const w = ctx.measureText(s).width; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(X - w - 3, y - 9 * k, w + 6, step); }
+    ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fillText(s, X, y); ctx.globalAlpha = 1;
+  };
   const above = levels.filter((l) => !l.visible && l.y != null && l.y < top).sort((a, b) => b.y - a.y), below = levels.filter((l) => !l.visible && l.y != null && l.y > bottom).sort((a, b) => a.y - b.y);
   // Đo trên ảnh mẫu 16, 18, 21/12 (tương quan chữ 0,97 đến 0,99): chữ nằm 4 px trên đường của nó; hai chữ gần hơn 11 px thì chữ
   // dưới bị đẩy xuống. Mức ngoài khung gom ở mép, mức gần giá nhất nằm sát mép, và mờ hơn mức trong khung.
-  above.forEach((l, i) => say(ctx, `▲ ${text(l)}`, X, top + 10 + i * LABEL_GAP, l.color, "right", 9.5, l.main ? 0.85 : 0.43));
-  below.forEach((l, i) => say(ctx, `▼ ${text(l)}`, X, bottom - 4 - i * LABEL_GAP, l.color, "right", 9.5, l.main ? 0.85 : 0.43));
+  above.forEach((l, i) => tag(`▲ ${text(l)}`, top + 10 * k + i * step, l.color, l.main ? 0.81 : 0.42));
+  below.forEach((l, i) => tag(`▼ ${text(l)}`, bottom - 4 - i * step, l.color, l.main ? 0.81 : 0.42));
   // Nhãn trong khung không tránh nhóm ở mép: mẫu để nó đúng trên đường của mình và đè lên nhãn mờ (ảnh 1m phóng to 22/12, mức 680).
   let last = -Infinity;
-  for (const l of levels.filter((v) => v.visible).sort((a, b) => a.y - b.y)) { last = Math.max(l.y - 4, last + LABEL_GAP); say(ctx, text(l), X, last, l.color, "right", 9.5, l.main ? 0.95 : 0.8); } // độ đậm đọc trên mẫu, Replay 23/12 15:59
+  for (const l of levels.filter((v) => v.visible).sort((a, b) => a.y - b.y)) { last = Math.max(l.y - 4, last + step, top + 8 * k); tag(text(l), last, l.color, l.flip ? 1 : l.main ? 0.95 : 0.8, true); } // độ đậm đọc trên mẫu, Replay 23/12 15:59 và 26/12
   ctx.restore();
 }
 

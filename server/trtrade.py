@@ -151,6 +151,12 @@ def _file(ticker, day):
     return STORE / ticker / f"{day.isoformat()}.json.gz"
 
 
+def _inside(day, b):
+    """Bản cả phiên, bỏ các khung sau giờ đóng cửa (16:00, ngày đóng sớm 13:00). Ngày 24/12/2026 nguồn còn trả khung 13:14; nơi nào lấy khung
+    cuối làm số đóng cửa thì lệch (EOD DEX 0DTE của QQQ: CR 675 thay cho 685)."""
+    return {**b, "frames": [f for f in b.get("frames") or [] if f["minute"] <= f"{last(day).hour + 1}:00"]}
+
+
 def _replay(ticker, day):
     """Cả phiên theo phút. Phiên đã xong đọc từ đĩa; chưa có thì tải một lần rồi lưu, vì API chỉ giữ khoảng 10 phiên."""
     f = _file(ticker, day)
@@ -159,22 +165,23 @@ def _replay(ticker, day):
         return _cache[k][1]
     done = over(day) or dt.datetime.now(ET).time() >= dt.time(16, 20)
     if f.exists():
-        b = json.loads(gzip.decompress(f.read_bytes()))
+        b = _inside(day, json.loads(gzip.decompress(f.read_bytes())))
     else:
         try:
-            b = _get("replay", 300 if done else 25, ticker=ticker, date=day.isoformat(), step=1)
+            whole = _get("replay", 300 if done else 25, ticker=ticker, date=day.isoformat(), step=1)
         except SourceError as e:
             # Lỗi tạm thời (429, mất mạng) giữa phiên: giữ bản vừa có. Nếu không, session_day sẽ lùi về phiên trước.
             if e.gone or done or _newest.get(ticker, (None,))[0] != day:
                 raise
             return _newest[ticker][1]
-        if not b.get("frames"):
+        b = _inside(day, whole)
+        if not b["frames"]:
             raise SourceError(f"trtrade1 chưa có khung nào của {ticker} phiên {day}")
         if not done:
             _newest[ticker] = day, b
             return b
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(gzip.compress(json.dumps(b).encode()))
+        f.write_bytes(gzip.compress(json.dumps(whole).encode()))  # lưu nguyên bản nguồn trả
     _cache[k] = (time.time() + 6 * 3600, b)
     return b
 

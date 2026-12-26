@@ -33,19 +33,18 @@ export function bars(box, d) {
   });
   // Mức và nhãn: nhãn phải xếp từ trên xuống, cách nhau ít nhất 12.
   // Nhãn theo greek đang xem; flip không có (mẫu ghi "—") thì không có nhãn flip.
-  const marks = [[M.cr, "CALL RESISTANCE", C.call, AXIS, 955, "5,4"], [M.wall !== M.ps ? M.wall : null, M.wallName, C.wall, 58, 955, "5,4"], [M.flip, M.flipName, C.flip, 58, 955, "5,4"], [d.spot, "SPOT", C.ink2, 58, 955, "2,4"], [M.ps, "PUT SUPPORT", C.put, 58, AXIS, "5,4"]]
+  // Wall trùng CR hay PS thì mẫu ghi cả hai nhãn, wall nằm dưới 12; trùng PS thì cả hai ở bên trái (đọc 26/12/2026, phiên 10/12).
+  const marks = [[M.cr, "CALL RESISTANCE", C.call, AXIS, 955, "5,4"], [M.ps, "PUT SUPPORT", C.put, 58, AXIS, "5,4"], [M.wall, M.wallName, C.wall, 58, 955, "5,4"], [M.flip, M.flipName, C.flip, 58, 955, "5,4"], [d.spot, "SPOT", C.ink2, 58, 955, "2,4"]]
     .map((m) => [...m, m[0] == null ? null : yOf(m[0])]).filter((m) => m[6] != null).sort((a, b) => a[6] - b[6]);
-  let last = -99;
+  const last = { left: -99, right: -99 };
   // Vẽ hết các đường trước rồi mới tới chữ: nhãn bị đẩy xuống vì mức sát nhau (CHEX: flip 678.55, CR 678, spot 677.99)
   // vẫn có viền tối che đường, không bị đường nét đứt cắt ngang.
   for (const [, name, col, x0, x1, dash, yy] of marks) el.append(seg2(x0, yy, x1, yy, name === "SPOT" ? "#e8ecf4" : col, name === "SPOT" ? 1.2 : 1, dash));
   for (const [v, name, col, , , , yy] of marks) {
-    const spot = name === "SPOT", left = name === "PUT SUPPORT";
-    let ly = yy - 4;
-    if (!left) { ly = Math.max(ly, last + 12); last = ly; }
+    const spot = name === "SPOT", left = name === "PUT SUPPORT" || (name === M.wallName && v === M.ps), at = left ? "left" : "right", ly = (last[at] = Math.max(yy - 4, last[at] + 12));
     const label = `${name} ${spot || name === M.flipName ? nf(v) : strike(v)}`;
     // Nhãn bị đẩy khỏi chỗ của nó thì nằm đè lên đường mức khác: lót nền tối (chữ mono rộng khoảng 6,65 mỗi ký tự).
-    if (!left && ly > yy - 3.5) el.append(s("rect", { x: 955 - label.length * 6.65 - 3, y: ly - 9, width: label.length * 6.65 + 6, height: 12, fill: "#0a0b0f" }));
+    if (ly > yy - 3.5) el.append(s("rect", { x: left ? 61 : 955 - label.length * 6.65 - 3, y: ly - 9, width: label.length * 6.65 + 6, height: 12, fill: "#0a0b0f" }));
     el.append(text(left ? 64 : 955, ly, label, { "text-anchor": left ? "start" : "end", style: `fill:${col};letter-spacing:.76px;paint-order:stroke;stroke:#0a0b0f;stroke-width:3px` }));
   }
   // Rê chuột hoặc phím mũi tên để đọc từng strike
@@ -107,17 +106,16 @@ export function exposure(app) {
   let which; // nút chọn kỳ hạn: nguồn thiếu kỳ thì ghi "1/16 expiries" thay cho "All expiries"
   const main = A("Exposure by strike", { height: 743, bare: true, url: (t) => `${E}exposure?ticker=${t}&greek=${st.greek}&exp=${st.exp}${st.est ? "&est=1" : ""}`, date: true,
     draw: (b, d) => { bars(b, d); keys.show(d); which.redraw(); which.title = d.source_note || ""; estSay.textContent = expoEst(d, st.est).replace("· ", ""); }, reset: (error) => keys.show(null, error),
-    head: (m) => [seg("Greek", GREEKS, () => st.greek, (v) => { st.greek = v; m.load(); }), h("span", { class: "live", title: "Refreshes every minute; the time of the numbers is in the bar at the top. SPY and GLD, 3 to 45 days out: gamma at strikes divisible by 5 is adjusted to match the reference display, not a pure Black-Scholes gamma. While the market is open, QQQ from 1 day out and SPY from 8 days out use a closer adjustment, with settings learned on Dec 23, 2026 and checked on Dec 24, 2026, so it can be off on other days. Only GEX of expiries 8 or more days out matched the reference display above 95%, on one session; the Expiry button's tooltip has the score of the group you picked." }, h("i"), "LIVE"),
-      h("div", { class: "ctl" }, m.date, (which = pick("Expiry", () => [["all", scope(m.data, "All expiries")], ...(m.data?.expiries || []).map((e) => [e.exp, dte(e)])], () => st.exp, (v) => { st.exp = v; m.load(); })), m.symbol)],
+    head: (m) => [h("div", { class: "half" }, seg("Greek", GREEKS, () => st.greek, (v) => { st.greek = v; m.load(); })), h("span", { class: "live", title: "Refreshes every minute; the time of the numbers is in the bar at the top. SPY and GLD, 3 to 45 days out: gamma at strikes divisible by 5 is adjusted to match the reference display, not a pure Black-Scholes gamma. While the market is open, QQQ from 1 day out and SPY from 8 days out use a closer adjustment, with settings learned on Dec 23, 2026 and checked on Dec 24, 2026, so it can be off on other days. Only GEX of expiries 8 or more days out matched the reference display above 95%, on one session; the Expiry button's tooltip has the score of the group you picked." }, h("i"), "LIVE"),
+      h("div", { class: "ctl half" }, m.date, (which = pick("Expiry", () => [["all", scope(m.data, "All expiries")], ...(m.data?.expiries || []).map((e) => [e.exp, dte(e)])], () => st.exp, (v) => { st.exp = v; m.load(); })), m.symbol)],
     about: `Units: ${GREEKS.map(([k, n]) => `${n} ${UNIT[k]}`).join(", ")}.` });
   const again = h("button", { type: "button", class: "refresh", "aria-label": "Refresh", html: icon.refresh, onclick: () => main.reload() });
-  main.append(again);
-  main.querySelector(".head").after(h("div", { style: "display:flex;align-items:center;gap:10px;margin-top:10px" }, h("div", { class: "seg", role: "group", "aria-label": "Estimate" }, estBtn), estSay));
+  main.querySelector(".head").after(h("div", { class: "est" }, h("div", { class: "seg", role: "group", "aria-label": "Estimate" }, estBtn), estSay, again));
   const rank = A("IV Rank", { height: 265, symbol: false, url: (t) => `/api/vol/history?ticker=${t}&lookback=60&window=20`, draw: (b, d) => b.replaceChildren(rankTable(d), ...(d.rank == null && d.note ? [h("p", { class: "hint", text: because(d.note, /IV Rank/).join(" ") })] : [])),
     note: (d) => h("span", { class: "sub right", text: `${d.rank == null ? rankText(d) : nf(d.rank, 1) + "%"} · IV ${pct(d.rows.at(-1)[7])}` }) });
   const map = A("Exposure Surface", { height: 645, date: true, url: (t) => `${E}surface?ticker=${t}&kind=${st.map}`,
     tools: (m) => [seg("Greek", GREEKS, () => st.map, (v) => { st.map = v; m.load(); }), m.date],
-    draw: (b, d) => surface(b, { z: d.z, xs: d.strikes.map(Math.round), ys: d.dte, diverging: true, height: 645, fmt: (v) => short(v, false, (d.unit ? d.unit === "usd" : st.map !== "chex") ? "$" : ""), label: `${st.map.toUpperCase()} by strike and expiry` }, st.v1),
+    draw: (b, d) => surface(b, { z: d.z, xs: d.strikes.map(Math.round), ys: d.dte, diverging: true, height: 645, fmt: (v) => cash(v, { plus: true, usd: d.unit ? d.unit === "usd" : st.map !== "chex" }), label: `${st.map.toUpperCase()} by strike and expiry` }, st.v1),
     about: "Net exposure per 1 point of strike, so sparse far expiries compare with dense near ones. Colour and height use a square-root scale." });
   const greek = A("Greek Surface", { height: 645, date: true, url: (t) => `${E}surface?ticker=${t}&kind=${st.kind}`,
     tools: (m) => [m.date, pick("Greek", () => [["gamma", "Gamma"], ["delta", "Delta"], ["vega", "Vega"], ["vanna", "Vanna"], ["charm", "Charm"], ["iv", "IV"]], () => st.kind, (v) => { st.kind = v; m.load(); })],

@@ -37,6 +37,7 @@ export function drawRange(ctx, m, view, t0, t1, { convert = (p) => p } = {}) {
   clip(ctx, view);
   ctx.fillStyle = "rgba(232,236,244,.045)"; ctx.fillRect(a, top, b - a, bot - top);
   rule(ctx, a, b, top, "rgba(232,236,244,.45)", 1, [4, 4]); rule(ctx, a, b, bot, "rgba(232,236,244,.45)", 1, [4, 4]); rule(ctx, a, b, mid, "rgba(232,236,244,.25)", 1, [1, 3]);
-  say(ctx, `+${num(m.move)}`, a + 4, top - 3, COLORS.dim, "left", 9); say(ctx, `−${num(m.move)}`, a + 4, bot + 11, COLORS.dim, "left", 9);
+  const k = view.k || 1;
+  say(ctx, `+${num(m.move)}`, a + 4, top - 3, COLORS.dim, "left", 9 * k); say(ctx, `−${num(m.move)}`, a + 4, bot + 11 * k, COLORS.dim, "left", 9 * k);
   ctx.restore();
 }
