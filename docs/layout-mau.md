@@ -104,4 +104,4 @@ Số đo ở mục trên là của mẫu. Tool phóng chart hết màn hình và
   từ 390 tới 2000 px, không nút nào đè nhau.
 - **Phím trên chart:** ← → cuộn, ↑ ↓ dời giá, Ctrl + ↑ ↓ co giãn trục giá, Shift + mũi tên dời con trỏ, + − phóng, Home về như lúc mở. Đang cầm công cụ vẽ thì mũi tên dời con trỏ, Enter đặt điểm, Esc bỏ.
 
-Tool chưa có hoặc khác mẫu: Light chart; replay ngày cũ (server chỉ giữ lưới của phiên mới nhất, nút đổi ngày bị khoá và ghi lý do); hình vẽ xong của Fib, Long position, Measure là tự thiết kế vì chưa có ảnh; các mục trong nhóm Lines, Forecast và Magnet modes của mẫu chưa đọc được.
+Tool chưa có hoặc khác mẫu: Light chart; hình vẽ xong của Fib, Long position, Measure là tự thiết kế vì chưa có ảnh; các mục trong nhóm Lines, Forecast và Magnet modes của mẫu chưa đọc được.

@@ -1,0 +1,306 @@
+{
+ "khoa": "2026-12-26",
+ "phien_de_chinh": [
+  "2026-12-07",
+  "2026-12-21"
+ ],
+ "bo": {
+  "tr-chot": {
+   "CR-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-giu": {
+    "dieu_kien": "che-do+giua-phien"
+   },
+   "CR0-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-bat": {
+    "dieu_kien": "giua-phien"
+   },
+   "EML-giu": {
+    "dieu_kien": "giua-phien"
+   },
+   "EML-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "EMU-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "EMU-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "EMU-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "EMU-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-xuong": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP0-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP0-cat-xuong": {
+    "dieu_kien": "moi-lan"
+   },
+   "GW-hut": {
+    "dieu_kien": "moi-lan"
+   },
+   "GW0-hut": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-giu": {
+    "dieu_kien": "trung-muc"
+   },
+   "PS0-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-thung": {
+    "dieu_kien": "giua-phien"
+   }
+  },
+  "tr-phut": {
+   "CHEX-troi": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-doi": {
+    "dieu_kien": "giua-phien"
+   },
+   "CR-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-xuong": {
+    "dieu_kien": "moi-lan",
+    "nguong": {
+     "near": 0.0003,
+     "arm": 0.001,
+     "past": 0.0005,
+     "hold": 3,
+     "cross": 0.0005,
+     "cross_hold": 1
+    }
+   },
+   "PS-bat": {
+    "dieu_kien": "giua-phien"
+   },
+   "PS-doi": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-giu": {
+    "dieu_kien": "giua-phien"
+   },
+   "PS-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "ZERO-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "ZERO-cat-xuong": {
+    "dieu_kien": "moi-lan"
+   }
+  },
+  "qd-chot": {
+   "CR-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-giu": {
+    "dieu_kien": "lan-dau"
+   },
+   "CR-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-giu": {
+    "dieu_kien": "giua-phien"
+   },
+   "CR0-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR0-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "EML-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "EMU-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "EMU-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-xuong": {
+    "dieu_kien": "lan-dau"
+   },
+   "FLIP0-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP0-cat-xuong": {
+    "dieu_kien": "moi-lan"
+   },
+   "GW-hut": {
+    "dieu_kien": "moi-lan"
+   },
+   "GW0-hut": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-bat": {
+    "dieu_kien": "lan-dau"
+   },
+   "PS-giu": {
+    "dieu_kien": "giua-phien"
+   },
+   "PS-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-thung": {
+    "dieu_kien": "lan-dau"
+   },
+   "PS0-bat": {
+    "dieu_kien": "lan-dau"
+   },
+   "PS0-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-hoi-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS0-thung": {
+    "dieu_kien": "giua-phien"
+   }
+  },
+  "qd-phut": {
+   "CR-bat": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-doi": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-giu": {
+    "dieu_kien": "moi-lan"
+   },
+   "CR-thung": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-len": {
+    "dieu_kien": "moi-lan"
+   },
+   "FLIP-cat-xuong": {
+    "dieu_kien": "giua-phien"
+   },
+   "PS-bat": {
+    "dieu_kien": "giua-phien"
+   },
+   "PS-doi": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-giu": {
+    "dieu_kien": "moi-lan",
+    "nguong": {
+     "near": 0.0003,
+     "arm": 0.001,
+     "past": 0.0005,
+     "hold": 3,
+     "cross": 0.0005,
+     "cross_hold": 1
+    }
+   },
+   "PS-lay-lai": {
+    "dieu_kien": "moi-lan"
+   },
+   "PS-thung": {
+    "dieu_kien": "moi-lan"
+   }
+  }
+ }
+}

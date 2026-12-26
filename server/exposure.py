@@ -657,10 +657,10 @@ def route(path, ticker, q):
         day = _session(ticker, q.get("session", [""])[0].strip())
         past = day is not None and day < dt.datetime.now(ET).date()  # phiên đã đóng thì số không đổi nữa
         est = one("est", "0", ("0", "1")) == "1"
-        if one("replay", "0", ("0", "1")) == "1":  # bảng của Replay; ngày đang xem có thể là phiên mới nhất
+        if one("replay", "0", ("0", "1")) == "1":  # bảng của Replay; ngày đang xem có thể là phiên mới nhất. Giữ 60 giây thôi: lượt đầu có thể còn thiếu kỳ xa
             if day is None:
                 raise ValueError("replay=1 cần kèm session")
-            return ("expo-open", ticker, g, e, day, est), 3600, lambda: dict(at_open(ticker, g, e, day), est=est)
+            return ("expo-open", ticker, g, e, day, est), 60, lambda: dict(at_open(ticker, g, e, day), est=est)
         return ("expo", ticker, g, e, day, est), 3600 if past else 30, lambda: exposure_at(ticker, g, e, day, est)
     if path == "/api/gex/surface":
         k = one("kind", "gex", GREEKS + RAW)

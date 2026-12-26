@@ -112,7 +112,7 @@ thật của trình duyệt; mỗi mục so ảnh chart từng điểm ảnh tr�
 
 | # | Mục | Mẫu | Chuột | Phím | Ghi chú |
 |---|---|---|---|---|---|
-| 48 | Đổi mã | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | gõ mã rồi Enter; GLD để trống CR, PS mọi kỳ vì trtrade1 không có; mã lạ thì ô trả về mã cũ. Còn khác: lúc tải, mẫu giữ lưới của mã cũ và giữ giờ Replay, tool xoá lưới cũ và thoát Replay |
+| 48 | Đổi mã | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | gõ mã rồi Enter; GLD để trống CR, PS mọi kỳ vì trtrade1 không có; mã lạ thì ô trả về mã cũ. Trong Replay giữ ngày và giờ, như mẫu (specs/008). Còn khác: lúc tải, mẫu giữ lưới của mã cũ, tool xoá lưới cũ |
 | 49 | Đổi khung thời gian | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | đủ 9 nút và menu All intervals. Còn khác: mẫu có thêm 2m, 10m, 45m, 2h, 3h, M và nút Add, Unpin |
 | 50 | Kéo ngang, kéo dọc | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | dọc: sau khi kéo trục giá; ← → cuộn ngang, ↑ ↓ dời khung giá. Còn khác: mẫu kéo thân chart dời cả hai trục ngay và hiện nút A |
 | 51 | Zoom | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | lăn chuột co giãn trục giờ, kéo trục giá, như mẫu; phím = , Home, Ctrl + ↑ ↓ |
@@ -135,8 +135,8 @@ Thử 22/12/2026, trang http://127.0.0.1:8765, QQQ và SPY; các ô "đạt 26/1
 | Undo, Redo, Lock, Hide, Remove | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | khoá thì kéo hình không dời. Còn khác: nút xoá hết hình của mẫu có hỏi lại |
 | Magnet (hút về O, H, L, C) | đã đọc tên | đạt 26/12 | đạt 26/12 | mẫu có Off, Weak magnet, Strong magnet; tool chỉ bật hoặc tắt |
 | Reset view, nút L (thang log) | đã thấy nút L | đạt 26/12 | đạt 26/12 | tắt thì về đúng hình cũ |
-| Replay: về đầu, lùi, chạy, dừng, tới, tốc độ, ô giờ, thanh trượt, Exit | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | đã thử lại: QQQ 09:35 ghi CR 680, PS 640, flip 674.22, GWAP 677.02, khác số hiện tại (PS 600). 26/12: gõ 99:99 thì trả về giờ cũ; ô tốc độ là danh sách của trình duyệt, bằng chuột thì đặt giá trị rồi phát sự kiện. Còn khác: mẫu có tốc độ 30×, 60×; "Back to the start" của mẫu về giờ bắt đầu xem |
-| Replay: Previous day, Next day | đã thấy 26/12 | không áp dụng | không áp dụng | tool khoá và ghi lý do: server chỉ giữ lưới của phiên mới nhất. Mẫu đổi ngày được |
+| Replay: về đầu, lùi, chạy, dừng, tới, tốc độ, ô giờ, thanh trượt, Exit | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | đã thử lại: QQQ 09:35 ghi CR 680, PS 640, flip 674.22, GWAP 677.02, khác số hiện tại (PS 600). 26/12: gõ 99:99 thì trả về giờ cũ; ô tốc độ là danh sách của trình duyệt, bằng chuột thì đặt giá trị rồi phát sự kiện. Tốc độ 1× tới 60× tính bằng phút mỗi giây, "Back to the start" về giờ bắt đầu xem, như mẫu (sửa 26/12) |
+| Replay: Previous day, Next day, ô ngày | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | xem được mọi phiên trtrade1 có số, từ 08/12/2026; đổi ngày giữ giờ. 12 phiên cũ, ba giờ mỗi phiên: dòng Heat Tracker trùng số server 36/36. Lần đầu mở một phiên chờ 1 tới 16 giây, sau đó có sẵn. Ngày nghỉ sang phiên kế, mở ở 09:30, đổi mã giữ ngày giờ: đã làm 26/12 (specs/008-replay-nhu-mau) |
 | Single, Side panel, Layouts, 1 / 2 / 3 frames | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | Còn khác: mẫu có bố cục 1 tới 6 khung (28 kiểu), 4 chỗ lưu, Sync crosshair, mã riêng cho từng khung |
 | Frame content (Exposure, Triggers, Key Levels) | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | đã sửa: đổi bằng phím làm mất tiêu điểm. Còn khác: mẫu có thêm Open interest by strike, OI × IV by strike, Heat Ladder, Volatility skew, Trade plan |
 | Thu gọn chú giải | đã thấy 26/12 | đạt 26/12 | đạt 26/12 | còn mũi tên và số chỉ báo, nhãn "Show 3 indicators", như mẫu |
@@ -149,13 +149,63 @@ Thử 22/12/2026, trang http://127.0.0.1:8765, QQQ và SPY; các ô "đạt 26/1
 | Nhãn trục Exposure theo greek | đã thấy | đạt | không áp dụng | trang Exposure: VANNA FLIP, CHARM FLIP, CALL RESISTANCE, CHARM WALL; nhãn sát nhau được đẩy xuống, có nền lót, đọc rõ (thử lại 22/12). Mức kỳ 23/12 khớp mẫu 14/16 số |
 | Exposure phiên 17/12 | đã thấy | đạt | đạt | flip "—" và không có nhãn flip trên trục, như mẫu; CR 670 và GW 670 khớp; PS mình 640, mẫu 650 |
 | Key Levels theo greek | đã thấy | đạt | không áp dụng | thử 22/12: CHEX "CALL RESISTANCE $700 · PUT SUPPORT $670 · CHARM FLIP $678.55 · CHARM WALL $670 · CALL RES 0DTE $685 … · DEALER BALANCE +$500K / −$64K"; DEX ghi DELTA FLIP/WALL. Kỳ 23/12 khớp mẫu 14/16 số; balance khớp mẫu khi cộng trên cùng dải trục |
-| Chỉ báo Exposure trên chart | đã thấy 26/12 | đạt | không áp dụng | thanh dưới nến, CR và flip nét đứt kèm ô giá, GAMMA WALL nét đứt và khung viền, không ô giá, không chữ tên mức, tooltip theo strike ở mọi chỗ, như mẫu. Còn khác có chủ ý: trong Replay mẫu vẽ cùng một bộ thanh ở mọi giờ, tức số chụp sau giờ đó; tool chỉ vẽ từ phút có ảnh |
+| Chỉ báo Exposure trên chart | đã thấy 26/12 | đạt | không áp dụng | thanh dưới nến, CR và flip nét đứt kèm ô giá, GAMMA WALL nét đứt và khung viền, không ô giá, không chữ tên mức, tooltip theo strike ở mọi chỗ, như mẫu. Trong Replay cũng một bộ thanh đứng yên từ 09:31 như mẫu, dùng OI phiên trước (specs/008-replay-nhu-mau) |
 | Nhãn mức Heat Tracker gần nhau | đã thấy | đạt | không áp dụng | sửa 22/12: mẫu đẩy nhãn dưới xuống cho cách 11 px (đo ở ảnh 18 và 21/12), không để chữ đè như ghi trước đây |
 | Ô giá PS trên trục | đã thấy 26/12 | đạt | không áp dụng | PS trong khung thì có ô `#ffb347` chữ đen, wall 2 và 3 không có, như mẫu |
 | Nhãn wall trùng PS trên trục Exposure | đã thấy 26/12 | đạt | không áp dụng | sửa 26/12 theo phiên 10/12 của mẫu: vẽ cả hai nhãn bên trái, GAMMA WALL thấp hơn 12; trùng CR cũng vẽ cả hai. Thử bằng số giả có wall và PS cùng 675 |
 | Surface CHEX có $ | đã thấy 26/12 | đạt | không áp dụng | thang màu phiên 24/12 ghi `+$33K / −$33K`, cùng dạng `+$12K / −$12K` của mẫu; greek một hợp đồng ghi số thường |
 | Menu Indicators 11 mục | đã đọc danh sách | đạt 26/12 | đạt 26/12 | thứ tự như mẫu, mục đang có có dấu ✓, con trỏ ở lại nút Indicators. 4 mục chưa dựng (Heat ladder, Flow Tracker, Volatility Flow, Big Option Trades) bị làm mờ |
 | Trang Exposure, Volatility, Triggers | đã thấy | đạt 26/12 | đạt 26/12 | từng nút ở bảng "Nút trong thẻ" bên dưới |
+
+## Heat Tracker: từng mục ở Replay 17/12/2026 lúc 11:00, QQQ, khung 1m (26/12/2026)
+
+Nghiệm thu: cùng một thời điểm, từng mục trong hộp cài đặt phải giống web, mức trên 90%. Tool chạy bằng số trtrade1, "Ước lượng khối lượng" để bật như mặc định.
+
+- **Kết luận: cách hoạt động của nút giống web ở mọi mục đã đọc; con số thì chưa đạt 90%.** Chỗ khác đều là số đầu vào: trtrade1 không cho khối lượng từng hợp đồng và không cho biết hợp đồng nào có khớp lệnh trong phút.
+- Cột Web: **[đọc]** là chữ trên trang ở đúng phút này (`replay/`, `gwap/`); **[tính]** là lấy ô lưới đọc trên trang (`grid/`) cho chạy qua chính hàm vẽ của tool; **[cách làm]** là hành vi của nút đã xem trên trang ở thời điểm khác (quan-sat-mau.md); **[chờ]** là chưa có số ở phút này (session ghi số sẽ ghi vào `heat-cai-dat-QQQ.json`).
+- Tỉ lệ ô: 24 strike quanh giá (648 tới 671) nhân 90 phút, tính là đúng khi độ sáng có dấu lệch không quá 15%. Ô tối ở cả hai bên cũng tính là đúng, nên khi kéo Intensity lên cao tỉ lệ tăng mà chưa chắc giống hơn; vì vậy có thêm số ô sáng cùng màu.
+- Ảnh và số của tool ở 45 cách đặt: `data/ours/heat-cai-dat/` (chạy hai lần, 53/53 hình trùng nhau).
+
+| Mục | Web | Tool | Kết quả | Lý do, ghi chú |
+|---|---|---|---|---|
+| Giá, nến cuối | 659.08 [đọc] | 659.08 | giống | Vừa sửa: trước đó tool vẽ dư một nến (nến 11:00, giá 659.22), tức lộ số của phút sau. Nay lúc T chỉ có nến và cột đã đóng, mọi khung |
+| grid | 120×90 [tính] | 120×90 | giống | |
+| live | 8.181 (76%) [tính] | 10.800 (100%) | **khác** | web đếm ô có khớp lệnh trong phút; trtrade1 không cho biết |
+| CR | 670 [đọc] | 680 | **khác** | hai strike gần bằng nhau trên web: 713,8 và 707,3 triệu ở cột 10:59. Bỏ phần cộng kỳ xa thì tool ra 670: phần đó nâng PS (10 phiên, tắt ước lượng: 67 lên 89%) nhưng riêng 17/12 làm CR giảm từ 72 xuống 28% số phút |
+| PS | 630 [đọc] | 630 | giống | |
+| flip | 655.80 [đọc] | 655.70 | giống | lệch 0,10, ngưỡng 0,25. Tắt ước lượng thì tool để trống |
+| Wall 2, 3 phía call | 680, 660 [tính] | 670, 660 | **khác** CW2 | cùng ba strike 660, 670, 680; CR và CW2 đổi chỗ |
+| Wall 2, 3 phía put | 640, 635 [tính] | 600, 640 | **khác** | thiếu khối lượng. 13 phiên: wall 2 và 3 đúng 22 tới 50% số phút |
+| Greek DEX | CR 650, 680, 645; PS 630, 620, 625; không có flip [tính] | CR 650, 670, 680; PS 625, 630, 620; không có flip | CR giống, **PS khác** | bật ước lượng (mặc định). Tắt: PS 715, 700, 710. 6 phiên để riêng: 49, 47, 84% |
+| Greek VEX | CR 680, 700, 670; PS 640, 630, 650; flip 658.01 [tính] | CR 700, 680, 670; PS 650, 640, 630; VANNA FLIP 657.72 | **khác** | cùng ba strike mỗi phía, đổi thứ hạng; flip lệch 0,29, ngưỡng 0,25. Tắt: CR 680 đúng, PS 630, flip 657.17. 6 phiên: 63, 55, 49% |
+| Greek CHEX | CR 650, 640, 645; PS 680, 670, 665; flip 658.10 [tính] | CR 650, 640, 630; PS 670, 680, 665; CHARM FLIP 657.94 | CR, flip giống, **PS khác** | Tắt: CR 640, PS 660, flip 655.57. 6 phiên: 70, 88, 64% |
+| Wall 1, 2, 3 tắt | mất nhãn, đường, ô giá; chú giải vẫn ghi CR, PS [cách làm] | như web | giống | số thì theo các dòng trên |
+| Flip tắt | mất đường, nhãn, ô giá; chú giải vẫn ghi flip [cách làm] | như web | giống | |
+| GWAP bật | 659.21 [đọc] | GWAP est. 658.65 | **khác** | lệch 0,56; tool ước lượng từ giá, vẽ chấm thưa và ghi "est." |
+| All, None | bật hết kể cả GWAP; tắt hết mức, dải nhiệt còn [cách làm] | như web | giống | |
+| Intensity mặc định 68,4% | [tính] | ô đúng 79,8%; ô sáng cùng màu 69,5% | **chưa đạt** | 13 phiên lúc 11:00: 69,8 tới 91,2%, trung bình 80,6% |
+| Intensity 0 ("all") | [tính] | ô đúng 76,9%; cùng màu 85,4% | **chưa đạt** | |
+| Intensity 90%, 97% | [tính] | ô đúng 91,3%, 94,0%; cùng màu 56,9%, 61,2% | **chưa đạt** | tỉ lệ ô đúng cao vì phần lớn ô tối |
+| Strength 10%, 50%, 100% | nhân độ đậm cả lớp [cách làm] | như web | giống | không đổi số |
+| Dots, 5 strike | 670, 680, 660, 640, 659 [tính] | 670, 660, 680, 630, 625 | **chưa đạt** | cột cuối đúng 3/5; 90 cột: 57,5% số chấm có ở cả hai bên. 13 phiên trung bình 56,2% |
+| Dots, 10 | [tính] | cột cuối đúng 7/10; 90 cột: 55,5% | **chưa đạt** | |
+| Dots, All | [tính] | 90 cột: 71,6% | **chưa đạt** | |
+| Labels show Value | Peak 670 +$713.8M [tính] | Peak 670 +$590.5M | **khác** số | đúng strike, thấp hơn 17% |
+| Labels show % of peak | 680 99%, 660 91% [tính] | 660 100%, 680 85% | **khác** số | cách ghi như web, Peak vẫn ghi số tiền |
+| Labels at: Right edge, Last candle, Left edge | ba chỗ đặt [cách làm] | như web | giống | |
+| Hold tắt | [tính] | 90 cột: 55,0% số chấm có ở cả hai | **chưa đạt** | quy tắc Hold đã khớp 904/904 khi dùng ô của web |
+| Labels tắt | nhãn chấm mất [cách làm] | như web | giống | |
+| Surface | [tính] | ô đúng 79,1% | **chưa đạt** | 13 phiên trung bình 85,9% |
+| Opacity | 0 tới 94%, ở 0 ghi 100% [cách làm] | như web | giống | |
+| Colours, năm bộ | mã màu đọc 26/12 [cách làm] | trùng mã màu cả năm bộ | giống | "Dashboard theme" và "Cyan / amber" cùng màu, như web |
+| Positive, Negative | tự sang Custom colour [cách làm] | như web | giống | |
+| Call walls, Put walls, Flip path, GWAP path | Colours giữ nguyên [cách làm] | như web | giống | bảng chọn màu khác: web có bảng riêng 152 ô, tool dùng bảng của hệ điều hành |
+| Labels on price scale | giá, CR, flip, PS khi trong khung [cách làm] | 659.08 và 655.70; CR, PS ngoài khung nên không có ô | giống | |
+| Values in status line | tắt thì chỉ còn tên [cách làm] | như web | giống | |
+| Visibility: bốn nút | theo khung đang mở [cách làm, ở 5m, 1h, 4h, D] | 1m: "1 to M.", "1 to 1.", "1 to 1.", "every interval." | giống quy tắc | câu ở khung 1m chưa đọc trên web |
+| Ok, Cancel, Esc, ×, Templates | như bảng Chân hộp ở trên | như web | giống | chưa xem trên web: lưu và áp dụng một mẫu |
+
+Trên cả 13 phiên (`docs/nghiem-thu-charts.md`): CR 76, PS 77, flip 77% số phút. Đưa ô của web vào cùng công thức thì 98 tới 100%, nên phần còn thiếu là số đầu vào. Tool ghi điều này khi rê lên dòng Heat Tracker và trong bảng nguồn và giờ.
 
 ## Heat Tracker: nút riêng của tool
 
@@ -219,7 +269,7 @@ Thử 22/12/2026, trang http://127.0.0.1:8765, QQQ và SPY; các ô "đạt 26/1
 - **Mức của DEX, VEX, CHEX trên Heat Tracker:** cùng quy tắc với GEX. Mới so được CR, PS của CHEX ở một thời điểm, trùng cả hai. Chưa đủ để gọi là khớp.
 - **Menu More:** New pane above, New pane below và No scale (fullscreen) để mờ, chờ ghi được hình trên mẫu.
 - **Bảng chọn màu:** mẫu có bảng riêng 152 ô kèm ô nhập mã hex; tool dùng bảng của hệ điều hành.
-- **Exposure trong Replay:** mẫu vẽ cùng một bộ thanh ở mọi giờ, tool chỉ vẽ từ phút có ảnh để không lộ số của tương lai.
+- **Exposure trong Replay:** từ 26/12 làm như mẫu, một bảng đứng yên từ 09:31, dùng OI phiên trước nên không lộ số của tương lai. Kỳ sau 0DTE khớp 91%, All 68%, 0DTE 67% (specs/008-replay-nhu-mau/plan.md).
 - **Trang Exposure:** trục của mẫu lăn để thu phóng, kéo để dời, có `reset zoom` và nút xoay hai chiều. Tool đứng yên ở 51 strike.
 - **Ô giá trùng nhau giữa ba indicator** (Heat Tracker trước, rồi Exposure, rồi EOD levels) và **tooltip khi cả Heat Tracker lẫn Exposure cùng bật**: tự chọn, mẫu chưa cho thấy.
 - **EOD levels, đổi Metric:** tool đổi hình ngay; mẫu chưa đọc.
@@ -231,7 +281,7 @@ Thử 22/12/2026, trang http://127.0.0.1:8765, QQQ và SPY; các ô "đạt 26/1
 - **Khung thời gian:** thiếu 2m, 10m, 45m, 2h, 3h, M và nút Add, Unpin.
 - **Trục:** thiếu nút A (tự co theo dữ liệu); kéo thân chart của mẫu dời cả hai trục ngay.
 - **Công cụ vẽ:** thiếu Extended line, Horizontal ray, Price range, Date range; thiếu thanh nổi khi chọn hình, ô tô trên hai trục, hỏi lại trước khi xoá hết, Magnet mạnh và yếu, dòng Vol của Measure.
-- **Replay:** thiếu đổi ngày (server chỉ giữ lưới phiên mới nhất), tốc độ 30× và 60×; đổi mã thì tool thoát Replay, mẫu giữ giờ.
+- **Replay:** đổi ngày, tốc độ 30× và 60× đã có (26/12). Giờ mở 09:30, ngày nghỉ, đổi mã, Exposure trong Replay: đã làm 26/12, xem specs/008-replay-nhu-mau.
 - **Bố cục:** thiếu 1 tới 6 khung (28 kiểu), 4 chỗ lưu, Sync crosshair, mã riêng cho từng khung.
 - **Khung bên:** thiếu Open interest by strike, OI × IV by strike, Heat Ladder, Volatility skew, Trade plan. Market Data của mẫu có 7 mục.
 - **Đổi mã:** mẫu giữ lưới của mã cũ tới khi tải xong; tool xoá ngay để không để số mã cũ dưới tên mã mới.

@@ -9,6 +9,7 @@ import { openSettings, loadSettings, saveSettings, defaultsOf, spansFor, drawnOn
 import { levelTiles } from "./exposure.js";
 import { GROUPS, TOOLS, drawShape, hitShape } from "./drawings.js";
 import { stamp } from "./sources.js";
+import { pickDay, expoPart, known, gammaAt, firedBy } from "./replay.js";
 
 const UP = "#26a69a", DOWN = "#ef5350";
 const FRAMES = ["1m", "3m", "5m", "15m", "30m", "1h", "4h", "D", "W"];
@@ -68,6 +69,7 @@ const LAYER = ["eod", "heat", "oi", "openi", "skew", "range", "expo", "bars"];
 // Ghi chú của Exposure nêu tỉ lệ chưa đạt mà chưa nêu lý do: thêm lý do ở đây, cho chú giải và bảng nguồn.
 const because = (d) => d.source_note + (/chưa đạt/.test(d.source_note) ? "; trtrade1 không có khối lượng từng hợp đồng và thiếu một số kỳ hạn" : "");
 const LATEST = "latest session only, no numbers for this day";
+const NOSNAP = "no snapshot at this time", NOPRIOR = "no earlier session for open interest";
 const isoDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }), iso = (t) => isoDay.format(new Date(t * 1000));
 const NET = { gex: "gamma", dex: "delta", vex: "vanna", chex: "charm" };
 
@@ -102,15 +104,21 @@ export function charts(app) {
   const want = {}, fault = {};
   const get = async (name, url, why = "") => {
     want[name] = url;
-    if (!url) { D[name] = null; fault[name] = why; legend(); ask(); return; }
-    try { const d = await app.api(url); if (want[name] !== url) return; D[name] = d; fault[name] = ""; if (d.gex_time && !past()) app.status(d.option_time, d); } catch (e) { if (want[name] === url) fault[name] = e.message; }
+    if (!url) { D[name] = null; fault[name] = why || (name === "expo" ? daysErr || NOPRIOR : ""); legend(); ask(); return; }
+    try { const d = await app.api(url); if (want[name] !== url) return; D[name] = d; fault[name] = ""; if (d.gex_time && st.replay == null) app.status(d.option_time, d); } catch (e) { if (want[name] === url) fault[name] = e.message; }
     legend(); ask();
   };
   const URL = {
     bars: () => `/api/bars?ticker=${app.ticker}&interval=${st.iv}${ses(st.day)}`,
     heat: () => (HEAT_MIN[st.iv] ? `/api/gex/heat?ticker=${app.ticker}&scope=all&mode=live&greek=${st.set.heat.greek}&minutes=${HEAT_MIN[st.iv]}${ses(st.day)}` : null),
     // Kỳ hạn đã lưu mà mã này không có (đã đáo hạn, hoặc đổi mã) thì lấy tất cả kỳ. session: ngày phiên, trống là phiên đang xem trong Replay, không thì mới nhất.
-    expo: () => { const S = st.set.expo, x = S.exp, ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x); return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${S.session || past() ? `&session=${S.session || past()}` : ""}${S.estVol ? "&est=1" : ""}`; },
+    // Trong Replay (Session để trống): OI phiên trước với giá, IV lúc 09:31 của ngày đang xem, đứng yên cả phiên; trước 09:31 là bảng cuối phiên trước (mẫu, specs/008-replay-nhu-mau).
+    expo: () => {
+      const S = st.set.expo, x = S.exp, part = S.session || !st.day ? "" : expoPart(days, st.day, st.replay - nineOf(st.replay));
+      if (part == null) return null;
+      const ok = x === "all" || D.expo?.ticker === app.ticker && D.expo.expiries.some((e) => e.exp === x) && !(part.endsWith("&replay=1") && x < st.day);
+      return `/api/gex/exposure?ticker=${app.ticker}&greek=${S.greek}&exp=${ok ? x : "all"}${S.session ? `&session=${S.session}` : part}${S.estVol ? "&est=1" : ""}`;
+    },
     // Trong Replay: mức chốt của phiên TRƯỚC ngày đang xem, kể cả khi ngày đó là phiên vừa đóng cửa (mẫu cũng vậy, 24/12/2026).
     eod: () => `/api/gex/eod?ticker=${app.ticker}&greek=${st.set.eod.greek}${ses(st.day)}`,
   };
@@ -219,10 +227,10 @@ export function charts(app) {
       eod: () => { if (eodOn) drawEod(g, D.eod, view, { style: ES, part: "lines" }); },
       // Khung ngày trở lên chỉ còn các mức: lưới, flip và GWAP là số trong phiên
       heat: () => { if (heatOn) lv = drawIndicator(g, hd, view, { on: intraday() ? {} : { heat: false, flip: false, gwap: false }, style: HS }); },
-      oi: () => { if (D.lay && on.oi) drawOi(g, D.lay.oi, view, { gap }); },
-      openi: () => { if (D.lay && on.openi) drawOi(g, D.lay.oi, view, { iv: false, gap }); },
-      skew: () => { if (D.lay && on.skew) drawOi(g, D.lay.oi, view, { bars: false, gap }); },
-      range: () => { const s = on.range && D.snap?.expected_range && intraday() && session(); if (s) drawRange(g, D.snap.expected_range, view, s[0], s[1]); },
+      oi: () => { if (now("lay") && on.oi) drawOi(g, D.lay.oi, view, { gap }); },
+      openi: () => { if (now("lay") && on.openi) drawOi(g, D.lay.oi, view, { iv: false, gap }); },
+      skew: () => { if (now("lay") && on.skew) drawOi(g, D.lay.oi, view, { bars: false, gap }); },
+      range: () => { const s = on.range && now("snap")?.expected_range && intraday() && session(); if (s) drawRange(g, D.snap.expected_range, view, s[0], s[1]); },
       expo: () => { if (expoOn) drawExposure(g, D.expo, view, { style: XS, part: "bars", spot: st.replay == null ? D.expo.spot : bars.at(-1)[4] }); }, // Replay: vạch SPOT chạy theo giá, như mẫu
       bars: () => candles(g, a, z, b),
     };
@@ -349,9 +357,9 @@ export function charts(app) {
   const n2 = (q) => (q == null ? "–" : nf(q));
   // Phần chữ trong dòng trạng thái: chuỗi là nhãn (chữ xám), [số, màu, chú thích] là số (chữ đều nét), tx(...) là câu báo.
   const tx = (t) => ({ t });
-  const miss = (name) => [tx(fault[name] === LATEST ? LATEST : fault[name] ? "error: " + fault[name] : "…")]; // đang tải, hoặc lý do nguồn báo
+  const miss = (name) => [tx(D[name] && !now(name) ? NOSNAP : [LATEST, NOPRIOR].includes(fault[name]) ? fault[name] : fault[name] ? "error: " + fault[name] : "…")]; // đang tải, hoặc lý do nguồn báo
   function info(id) {
-    const o = D.lay?.oi;
+    const o = now("lay")?.oi;
     // Mẫu: "Heat Tracker | grid 120×78 | live 6.985 (75%) | CR 677 | PS 674 | flip 676.08"; không có GWAP, không theo con trỏ.
     // Tắt "Values in status line" thì chỉ còn tên, ngay lập tức. CR, PS, flip là chữ trắng, và vẫn ghi khi nút Wall 1 hay Flip đang tắt (đọc trên mẫu 24/12).
     if (id === "heat") {
@@ -380,7 +388,7 @@ export function charts(app) {
       if (!S.status) return [];
       if (!d) return miss("expo");
       if (!drawnOn(S, st.iv)) return [tx("· off on this interval")];
-      if (!expoFits()) return [tx("no snapshot at this time")];
+      if (!expoFits()) return [tx(NOSNAP)];
       // Phiên cũ: lần gọi đầu mất chừng 16 giây; lỗi (400) thì báo lỗi và nói đang hiện phiên nào.
       if (S.session && d.session !== S.session) return [tx(fault.expo ? `error: ${fault.expo} (showing ${d.session || "latest"})` : `loading session ${S.session}…`)];
       if (fault.expo) return [tx(`error: ${fault.expo}`)];
@@ -390,7 +398,7 @@ export function charts(app) {
       return [...(S.session ? ["session", [S.session]] : []), ...(one ? ["expiry", [one]] : []), "peak", [n2(d.peak ?? d.levels.gamma_wall), K.pos],
         ...(S.levels ? ["CR", [strike(M.cr), K.pos], "PS", [strike(M.ps), K.neg], ...(M.flip == null ? [] : ["flip", [n2(M.flip), K.cFlip]]), "wall", [strike(M.wall), K.cWall]] : []), ...(expoEst(d, S.estVol) ? [tx(expoEst(d, S.estVol))] : [])];
     }
-    const m = D.snap?.expected_range;
+    const m = now("snap")?.expected_range;
     if (id === "range") return m ? ["±", [nf(m.move)], [`${nf(m.lower)} / ${nf(m.upper)}`], "open", [nf(m.ref)]] : miss("snap");
     if (id === "openi") return o ? ["C", [short(o.call, false, ""), COLORS.pos], "P", [short(o.put, false, ""), COLORS.neg], "most at", [strike(o.most_at)]] : miss("lay");
     if (id === "skew") return o ? ["ATM IV", [pct(o.atm_iv)]] : miss("lay");
@@ -610,15 +618,18 @@ export function charts(app) {
     const nine = nineOf(last[0]), from = nine + (wide() ? -18000 : 1800), to = nine + (wide() ? 39600 : 25200), own = D.bars.filter((x) => x[0] >= from && x[0] < to);
     return own.length ? [from, Math.min(to, own.at(-1)[0] + D.step)] : null;
   };
-  // Exposure của nguồn là một ảnh duy nhất, chụp ở phút mới nhất (phiên cũ: phút cuối phiên): replay chưa tới đó thì không vẽ số của tương lai.
+  // Số chỉ có một ảnh chụp thì Replay chưa tới giờ chụp là chưa có: không vẽ số của tương lai.
+  const now = (name) => (known(D[name], st.replay) ? D[name] : null);
   const expoFits = () => st.replay == null || !D.expo?.gex_time || st.replay >= Date.parse(D.expo.gex_time) / 1000;
-  const jump = (t) => { const s = span(); if (!s) { if (!intraday()) return stopReplay(); st.replay = t; return clockface(); } st.replay = Math.max(s[0], Math.min(s[1], t)); if (st.replay === s[1]) pause(); sift(); clockface(); legend(); ask(); };
+  const jump = (t) => { const s = span(); if (!s) { if (!intraday()) return stopReplay(); st.replay = t; return clockface(); } st.replay = Math.max(s[0], Math.min(s[1], t)); if (st.replay === s[1]) pause(); sift(); if (st.day && URL.expo() !== want.expo) get("expo", URL.expo()); clockface(); legend(); ask(); };
+  // Nhảy tới một giờ: khung giá đã kéo tay mà nến cuối nằm ngoài thì về tự động, để chart không trống.
+  const seek = (t) => { jump(t); const c = bars.at(-1)?.[4]; if (v.lo != null && c != null && (c < Math.min(v.lo, v.hi) || c > Math.max(v.lo, v.hi))) v.lo = v.hi = null; };
   const move = (d) => jump(st.replay + d * D.step);
   const pause = () => { clearInterval(play); play = 0; run.innerHTML = icon.play; run.title = "Play"; run.setAttribute("aria-label", "Play"); };
   // Tốc độ tính bằng phút của phiên mỗi giây, khung nào cũng vậy (mẫu: 5× ở khung 5m chạy 30 phút trong 6 giây).
   const start = () => { clearInterval(play); let t = performance.now(); const bar = (D.step / 60 / speed) * 1000; play = setInterval(() => { const n = Math.floor((performance.now() - t) / bar + 0.01); if (n > 0 && D.bars.length) { t += n * bar; move(n); } }, Math.max(33, Math.min(bar, 250))); run.innerHTML = icon.pause; run.title = "Pause"; run.setAttribute("aria-label", "Pause"); };
   const key2 = (ic, label, fn, cls = "go") => h("button", { type: "button", class: cls, "aria-label": label, title: label, html: ic, onclick: fn });
-  const restart = () => { const s = span(); if (s) jump(begin != null && begin < s[1] ? begin : nineOf(s[1]) + 1800); };
+  const restart = () => { const s = span(); if (s) seek(begin != null && begin < s[1] ? begin : nineOf(s[1]) + 1800); };
   const run = key2(icon.play, "Play", () => { if (play) return pause(); const s = span(); if (s && st.replay >= s[1]) restart(); start(); });
   // Đổi ngày: giữ giờ đang xem; khung giá và khung giờ về tự động (mẫu, 26/12/2026). Số của ngày cũ bị xoá ngay, để không vẽ số ngày này dưới tên ngày kia.
   // Câu báo nằm đè dưới thanh Replay và tự tắt, để thanh không đổi chiều cao và chart không nhảy.
@@ -626,13 +637,15 @@ export function charts(app) {
   let hush = 0;
   const tell = (text) => { say.textContent = text; clearTimeout(hush); if (text) hush = setTimeout(() => (say.textContent = ""), 6000); };
   const empty = () => { Object.assign(D, { bars: [], from: null, heat: null, gex: null, expo: null, eod: null, lay: null, trig: null, snap: null }); for (const k in fault) fault[k] = ""; bars = []; };
-  const goDay = (d) => {
-    if (!days.includes(d)) return tell(days.length ? `No trtrade1 numbers for ${d}` : `Other days not available: ${daysErr || "loading the list"}`);
-    tell("");
+  const setDay = (d) => { st.replay = begin = nineOf(Date.parse(`${d}T17:00:00Z`) / 1000) + st.replay - nineOf(st.replay); st.day = d; };
+  // Ngày nghỉ thì sang phiên kế (mẫu: chọn 26/11/2026 ra 27/11); ngoài khoảng nguồn có thì ở nguyên.
+  const goDay = (asked) => {
+    const d = pickDay(days, asked);
+    if (!d) { clockface(); return tell(days.length ? `No trtrade1 numbers for ${asked}. Sessions run from ${days[0]} to ${days.at(-1)}` : `Other days not available: ${daysErr || "loading the list"}`); }
+    tell(d === asked ? "" : `No session on ${asked}, opened ${d}`);
     if (d === st.day || st.replay == null) return clockface();
     pause();
-    const noon = Date.parse(`${d}T17:00:00Z`) / 1000;
-    st.replay = begin = nineOf(noon) + st.replay - nineOf(st.replay); st.day = d;
+    setDay(d);
     empty(); home(); build(); clockface(); legend(); load();
   };
   const turn = (n) => { const i = days.indexOf(st.day), d = days[i + n]; if (i >= 0 && d) goDay(d); else tell(!days.length ? `Other days not available: ${daysErr || "loading the list"}` : n < 0 ? `trtrade1 starts at ${days[0]}` : "This is the latest session"); };
@@ -641,11 +654,11 @@ export function charts(app) {
   day2.onchange = () => { if (day2.value >= "2000") goDay(day2.value); }; // đang gõ dở năm (0002, 0020) thì chưa nhận
   day2.onblur = () => clockface();
   const hour = h("input", { class: "box", type: "text", inputmode: "numeric", maxlength: 5, "aria-label": "Replay time, New York", title: "Type a time, HH:MM" });
-  hour.onchange = () => { const m = /^(\d{1,2}):?(\d{2})$/.exec(hour.value.trim()), ok = m && +m[1] < 24 && +m[2] < 60; if (ok && st.replay != null) { pause(); jump(nineOf(st.replay) + (+m[1] - 9) * 3600 + m[2] * 60); begin = st.replay; } clockface(); };
+  hour.onchange = () => { const m = /^(\d{1,2}):?(\d{2})$/.exec(hour.value.trim()), ok = m && +m[1] < 24 && +m[2] < 60; if (ok && st.replay != null) { pause(); seek(nineOf(st.replay) + (+m[1] - 9) * 3600 + m[2] * 60); begin = st.replay; } clockface(); };
   hour.onkeydown = (e) => { if (e.key === "Enter") hour.blur(); };
   const rate = h("select", { class: "rate", "aria-label": "Speed, session minutes per second", title: "Session minutes per second", onchange: () => { speed = +rate.value; if (play) start(); } }, [1, 2, 5, 10, 30, 60].map((n) => h("option", { value: n, text: `${n}×` })));
   rate.value = String(speed);
-  const slide = h("input", { type: "range", "aria-label": "Replay position", oninput: () => { pause(); jump(+slide.value); } });
+  const slide = h("input", { type: "range", "aria-label": "Replay position", oninput: () => { pause(); seek(+slide.value); } });
   const rp = h("div", { class: "replay", hidden: true, role: "toolbar", "aria-label": "Replay" }, h("span", { class: "now", text: "Replay" }),
     h("span", { class: "days" }, before, day2, after), h("span", { class: "days" }, hour, h("small", { text: "ET" })), say,
     h("span", { class: "days steps" }, key2(icon.first, "Back to the start", () => { pause(); restart(); }), key2(icon.back, "Step back", () => { pause(); move(-1); }), run, key2(icon.step, "Step forward", () => { pause(); move(1); })),
@@ -664,20 +677,21 @@ export function charts(app) {
     slide.style.setProperty("--at", `${((st.replay - s[0]) / (full - s[0])) * 100}%`);
     slide.setAttribute("aria-valuetext", `${clock(st.replay)} ET`);
   }
-  function stopReplay(reload = true) {
+  function stopReplay() {
     if (st.replay == null) return;
     pause();
     const old = past(), was = URL.eod();
     st.replay = st.day = begin = null; rp.hidden = true; tell(""); press(rb, false);
-    if (old) { empty(); home(); build(); if (reload) load(); } else if (reload && URL.eod() !== was) get("eod", URL.eod());
+    if (old) { empty(); home(); build(); load(); } else { D.expo = null; get("expo", URL.expo()); if (URL.eod() !== was) get("eod", URL.eod()); }
     sift(); legend(); ask();
   }
   const rb = tb(icon.history, "Replay the session", () => {
     if (st.replay != null) return stopReplay();
     const s = span();
     if (!s) return;
-    rp.hidden = false; press(rb, true); jump(nineOf(s[1]) + 1800 + D.step); begin = st.replay;
-    loadDays().then(() => { if (st.replay == null || st.day || !days.length) return; st.day = days.at(-1); D.eod = null; clockface(); get("eod", URL.eod()); });
+    rp.hidden = false; press(rb, true); v.lo = v.hi = null; v.off = 5;
+    jump(nineOf(s[1]) + 1800); begin = st.replay; // 09:30 như hướng dẫn mẫu mục 10: chưa nến nào của phiên đóng, nến đầu hiện ở bước kế
+    loadDays().then(() => { if (st.replay == null || st.day || !days.length) return; st.day = days.at(-1); D.eod = D.expo = null; clockface(); legend(); ask(); get("eod", URL.eod()); get("expo", URL.expo()); });
   }, { text: "Replay", press: false });
 
   const desk = h("div", { class: "desk", "data-frames": st.frames }), sideBtn = tb(icon.panel, "Side panel", () => { st.side = !st.side; press(sideBtn, st.side); desk.classList.toggle("solo", !st.side); side.hidden = !st.side; ask(); }, { text: "Side panel", press: true });
@@ -704,27 +718,31 @@ export function charts(app) {
       return f;
     }));
   }
+  const oiOf = (d) => (d.oi_session ? ` · OI ${day(d.oi_session)}` : ""); // Replay: OI là của phiên trước, phải nói ra
   // Khung Exposure dùng chung trục giá với chart, nên strike nằm ngang hàng với nến
   function expoFrame() {
     const c = h("canvas", { role: "img", "aria-label": "Net GEX by strike" }), fill = h("div", { class: "fill" }, c), read = h("div", { class: "read" });
     const paintIt = () => {
       const d = D.expo, w = fill.clientWidth, hh = fill.clientHeight;
-      if (!d) read.textContent = fault.expo ? `error: ${fault.expo}` : "Loading…";
-      if (!d || !w || !bars.length) return;
+      if (!d) read.textContent = fault.expo === NOPRIOR ? NOPRIOR : fault.expo ? `error: ${fault.expo}` : "Loading…";
+      else if (!expoFits()) read.textContent = NOSNAP;
+      if (!d || !expoFits()) c.width = 0; // bỏ hình cũ, để không còn cột của giờ khác
+      if (!d || !expoFits() || !w || !bars.length) return;
+      const spot = st.replay == null ? d.spot : bars.at(-1)[4]; // Replay: cột đứng yên, chỉ giá chạy
       const dpr = devicePixelRatio || 1, g = c.getContext("2d");
       c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); c.style.width = w + "px"; c.style.height = hh + "px"; g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const shift = zone.getBoundingClientRect().top - fill.getBoundingClientRect().top, below = -shift > zone.clientHeight * 0.6;
       // Màn hẹp: khung nằm dưới chart nên không còn ngang hàng, chia lại cùng khoảng giá theo chiều cao khung
       const y = below ? (p) => frac(p) * hh : (p) => yOf(p) + shift, ax = w * 0.35, lane = 36 * K, len = ax - lane, L = d.levels;
       const net = d.rows.map((r) => [r[0], r[1] + r[2]]), max = Math.max(1, ...net.map((r) => Math.abs(r[1]))), gap = Math.abs(y(net[1]?.[0] ?? 1) - y(net[0]?.[0] ?? 0)), tall = Math.min(18, gap * 0.6), skip = Math.max(1, Math.ceil((12 * K) / gap));
-      read.replaceChildren("peak ", h("span", { class: "c", text: nf(d.peak ?? L.gamma_wall) }), d.estimated ? " · est. volume" : "", h("em", { text: stamp(d), title: d.source_note || null }));
-      const ys = y(d.spot), line = (x0, x1, yy, col, dash, lw = 1) => { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.moveTo(x0, yy); g.lineTo(x1, yy); g.stroke(); g.setLineDash([]); };
+      read.replaceChildren("peak ", h("span", { class: "c", text: nf(d.peak ?? L.gamma_wall) }), d.estimated ? " · est. volume" : "", h("em", { text: stamp(d) + oiOf(d), title: d.source_note || null }));
+      const ys = y(spot), line = (x0, x1, yy, col, dash, lw = 1) => { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.moveTo(x0, yy); g.lineTo(x1, yy); g.stroke(); g.setLineDash([]); };
       g.fillStyle = "rgba(232,236,244,.07)"; g.fillRect(0, ys - Math.min(20, gap * 0.36), w, Math.min(40, gap * 0.72));
       g.strokeStyle = "rgba(232,236,244,.3)"; g.setLineDash([1, 3]); g.beginPath(); g.moveTo(ax, 0); g.lineTo(ax, hh); g.stroke(); g.setLineDash([]);
       const M = greekMarks(d), tone = {}; if (M.wall != null) tone[M.wall] = COLORS.wall; if (M.cr && !tone[M.cr]) tone[M.cr] = COLORS.pos; if (M.ps && !tone[M.ps]) tone[M.ps] = COLORS.neg;
       g.font = `${10.5 * K}px ${MONO}`; g.textBaseline = "middle";
       net.forEach(([k, q], i) => { const yy = y(k); if (yy < -20 || yy > hh + 20) return; fadeBar(g, ax, yy, Math.sign(q) * Math.max(1.5, (Math.abs(q) / max) * len), tall, q > 0 ? COLORS.pos : COLORS.neg, tone[k], !!tone[k]); if (tone[k] || i % skip === 0) { g.fillStyle = tone[k] || "#c0c7d4"; g.textAlign = "left"; g.fillText(strike(k), 6, yy); } });
-      const rows = [[M.cr, "CALL RESISTANCE", COLORS.pos], [M.ps, "PUT SUPPORT", COLORS.neg], [M.wall, M.wallName, COLORS.wall], [M.flip, M.flipName, COLORS.flip], [d.spot, "SPOT", "#e8ecf4"]].filter((r) => r[0] != null).map((r) => [...r, y(r[0])]).filter((r) => r[3] > 0 && r[3] < hh).sort((a, b) => a[3] - b[3]);
+      const rows = [[M.cr, "CALL RESISTANCE", COLORS.pos], [M.ps, "PUT SUPPORT", COLORS.neg], [M.wall, M.wallName, COLORS.wall], [M.flip, M.flipName, COLORS.flip], [spot, "SPOT", "#e8ecf4"]].filter((r) => r[0] != null).map((r) => [...r, y(r[0])]).filter((r) => r[3] > 0 && r[3] < hh).sort((a, b) => a[3] - b[3]);
       const low = { left: -99, right: -99 }; g.font = `${9.5 * K}px ${MONO}`; g.textBaseline = "alphabetic";
       // Đường trước, chữ sau (có viền tối) để nhãn bị đẩy xuống không bị đường mức khác cắt ngang
       for (const [, name, col, yy] of rows) { const s = name === "SPOT", l = name === "PUT SUPPORT"; line(l || name !== "CALL RESISTANCE" ? lane : ax, l ? ax : w - 6, yy, col, s ? [2, 3] : [5, 4], s ? 1.4 : 1); }
@@ -736,23 +754,31 @@ export function charts(app) {
   function levelFrame() {
     const n = h("div", { class: "note" });
     let was;
-    return { el: [h("div", { class: "fill" }, n)], paint() { if (D.expo && was !== D.expo) { was = D.expo; n.replaceChildren(...levelTiles(D.expo), h("p", { class: "from", text: stamp(D.expo), title: D.expo.source_note || null })); } else if (!D.expo && fault.expo) n.textContent = `error: ${fault.expo}`; } };
+    return { el: [h("div", { class: "fill" }, n)], paint() {
+      const d = D.expo && expoFits() ? D.expo : null;
+      if (d && was !== d) { was = d; n.replaceChildren(...levelTiles(d), h("p", { class: "from", text: stamp(d) + oiOf(d), title: d.source_note || null })); }
+      else if (!d) { was = null; n.textContent = D.expo ? NOSNAP : fault.expo === NOPRIOR ? NOPRIOR : fault.expo ? `error: ${fault.expo}` : "Loading…"; }
+    } };
   }
   // Khung Triggers: chỉ nêu dữ kiện tính được, không đưa khuyến nghị giao dịch
   function trigFrame() {
     const n = h("div", { class: "note" });
     let was = "";
     return { el: [h("div", { class: "fill", tabindex: 0 }, n)], paint() {
-      const { gex: a, trig: t, snap: s, expo: x } = D, sig = [a, t, s, x].map((q) => (q ? q.option_time || q.last_tick || 1 : 0)).join() + app.ticker + (fault.gex || "") + (fault.trig || "");
+      // Trong Replay: giá, flip, GWAP và các lần bắn lấy tới giờ đang xem; ảnh chụp muộn hơn giờ đó thì để trống.
+      const T = st.replay, x = D.expo && expoFits() ? D.expo : null, s = now("snap"), g = T == null || !D.gex ? null : gammaAt(D.gex, T);
+      const a = g ? { ...D.gex, spot: bars.at(-1)?.[4], levels: { ...D.gex.levels, flip: g.flip, gwap: g.gwap } } : D.gex, t = T == null || !D.trig ? D.trig : firedBy(D.trig, iso(T), T);
+      const sig = [a, t, s, x].map((q) => (q ? q.option_time || q.last_tick || 1 : 0)).join() + app.ticker + (fault.gex || "") + (fault.trig || "") + (T == null ? "" : [T, a?.spot, bars.length].join());
       if (sig === was) return;
       if (!(a || t)) { const bad = fault.gex || (fault.trig !== LATEST && fault.trig); if (bad) n.textContent = `error: ${bad}`; else if (fault.trig) n.textContent = "Loading…"; return; }
       was = sig;
       const spot = a?.spot, f = a?.levels.flip, above = f != null && spot >= f, k = f == null ? "#8c939f" : above ? C.call : C.put, m = s?.expected_range, bal = x ? x.balance[0] + x.balance[1] : null;
       const cell = (l, b, sub, col, d) => h("div", { class: "cell", title: d ? `Source: ${stamp(d)}` : null }, h("span", { text: l }), h("b", { text: b, style: col ? `--k:${col}` : null }), h("small", { text: sub }));
-      n.replaceChildren(h("div", { class: "eyebrow" }, "Gamma regime", h("span", { text: a ? `${a.source} ${past() ? day(a.option_time.slice(0, 10)) + " " : ""}${a.option_time.slice(11, 16)} ET` : "", title: a ? `Source: ${stamp(a)}` : null })),
-        h("div", { class: "call", style: `--k:${k}` }, h("b", { text: !a ? (fault.gex ? "No gamma data" : "Loading…") : f == null ? "No flip near price" : above ? "Price above flip" : "Price below flip" }), h("span", { text: !a && fault.gex ? fault.gex : `flip ${nf(f)} · spot ${nf(spot)}` })),
-        h("div", { class: "cells" }, cell("Spot vs flip", f == null ? "–" : `${spot >= f ? "+" : "−"}${nf(Math.abs(spot - f))}`, `${scope(a)}, since 09:30`, k, a), cell("Expected move", m ? `±${nf(m.move)}` : "–", m ? `${nf(m.lower)} / ${nf(m.upper)}` : fault.snap || "", C.ink, s), cell("Net gamma", short(bal, true), `per 1%, ${scope(x)}`, bal > 0 ? C.call : C.put, x), cell("GWAP", nf(a?.levels.gwap), a && a.levels.gwap == null ? reason(a, "GWAP") : "0DTE, cumulative", null, a)),
-        h("div", { class: "eyebrow" }, "Fired today", h("span", { text: t?.last_tick ? `checked ${t.last_tick.slice(11, 16)} ET` : "", title: t ? `Source: ${stamp(t)}` : null })), t || !fault.trig ? fires(t, 12) : h("p", { class: "from", text: fault.trig }), h("div", { class: "eyebrow" }, "Watching", h("span", { text: t ? `${new Set(t.rules.map((r) => r.id)).size} rules` : "" })), rules(t));
+      n.replaceChildren(h("div", { class: "eyebrow" }, "Gamma regime", h("span", { text: !a ? "" : T == null ? `${a.source} ${a.option_time.slice(11, 16)} ET` : `${a.source} ${day(iso(T))} ${clock(T)} ET`, title: a ? `Source: ${stamp(a)}` : null })),
+        h("div", { class: "call", style: `--k:${k}` }, h("b", { text: !a ? (fault.gex ? "No gamma data" : "Loading…") : g && !g.at ? "No finished column yet" : f == null ? "No flip near price" : above ? "Price above flip" : "Price below flip" }), h("span", { text: !a && fault.gex ? fault.gex : `flip ${nf(f)} · spot ${nf(spot)}` })),
+        h("div", { class: "cells" }, cell("Spot vs flip", f == null ? "–" : `${spot >= f ? "+" : "−"}${nf(Math.abs(spot - f))}`, `${scope(a)}, since 09:30`, k, a), cell("Expected move", m ? `±${nf(m.move)}` : "–", m ? `${nf(m.lower)} / ${nf(m.upper)}` : D.snap && !s ? NOSNAP : fault.snap || "", C.ink, s), cell("Net gamma", x ? short(bal, true) : "–", x ? `per 1%, ${scope(x)}${T == null ? "" : x.oi_session ? `, 09:31, OI ${day(x.oi_session)}` : `, close ${day(x.session)}`}` : D.expo ? NOSNAP : "", bal > 0 ? C.call : C.put, x), cell("GWAP", nf(a?.levels.gwap), a && a.levels.gwap == null ? reason(a, "GWAP") : "0DTE, cumulative", null, a)),
+        h("div", { class: "eyebrow" }, "Fired today", h("span", { text: !t ? "" : T != null ? `up to ${clock(T)} ET` : t.last_tick ? `checked ${t.last_tick.slice(11, 16)} ET` : "", title: t ? `Source: ${stamp(t)}` : null })), T != null && t && !t.events.length ? h("p", { class: "from", text: "Nothing had fired by this time." }) : t || !fault.trig ? fires(t, 12) : h("p", { class: "from", text: fault.trig }),
+        ...(T == null ? [h("div", { class: "eyebrow" }, "Watching", h("span", { text: t ? `${new Set(t.rules.map((r) => r.id)).size} rules` : "" })), rules(t)] : [])); // trạng thái luật là của lúc này, không phải của giờ đang xem
     } };
   }
 
@@ -766,7 +792,19 @@ export function charts(app) {
     st.type === "tv" ? ["Candles", { source: "TradingView", at: "live, set by the embedded chart", source_note: "Vantage CFD quotes, not exchange trades. The frames on the right still use trtrade1." }] : ["Candles", D.from, err],
     HEAT_MIN[st.iv] ? [`Heat Tracker · ${X("heat")} ${st.iv}`, D.heat, fault.heat] : null, [`Exposure, Key Levels, net gamma · ${X("expo")}`, D.expo && { ...D.expo, source_note: D.expo.source_note && because(D.expo) }, fault.expo], [`EOD levels · ${X("eod")}`, D.eod, fault.eod],
     ["Gamma regime, GWAP", D.gex, fault.gex], ["Open interest, OI × IV, Volatility skew", D.lay, fault.lay], ["Expected range, Expected move", D.snap, fault.snap], ["Triggers", D.trig, fault.trig]].filter(Boolean); };
-  app.onTicker = () => { stopReplay(false); empty(); days = []; marks = []; redo = []; picked = null; home(); build(); legend(); load(); };
+  // Đổi mã trong Replay giữ ngày và giờ đang xem (mẫu, quan-sat-mau.md). Mã mới không có phiên đó thì sang phiên kế, như chọn ngày nghỉ.
+  app.onTicker = () => {
+    const on = st.replay != null, t = app.ticker, asked = st.day;
+    if (on) pause();
+    empty(); days = []; marks = []; redo = []; picked = null; home(); build(); legend();
+    if (!on) return load();
+    loadDays().then(() => {
+      if (t !== app.ticker || st.replay == null) return;
+      const d = (asked && pickDay(days, asked)) || days.at(-1);
+      if (d && d !== asked) { if (asked) tell(`${t} has no session on ${asked}, opened ${d}`); setDay(d); }
+      clockface(); load();
+    });
+  };
   app.stop = () => { ro.disconnect(); clearInterval(second); clearInterval(quick); clearInterval(play); app.tick = null; };
   build(); legend(); load();
   document.fonts?.ready.then(ask);
