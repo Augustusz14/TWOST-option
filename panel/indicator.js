@@ -1,7 +1,7 @@
 // Cửa vào cho chart khác: gom ba indicator độc lập, mỗi cái một file trong indicators/, và hai lớp phụ (OI × IV, Expected range).
 // Chart chỉ cần một indicator thì import thẳng file của nó.
 export { COLORS, THEMES, inkOn, compact, ratioConvert, reason, drawLevels, fadeBar } from "./indicators/shared.js";
-export { LAYERS, HEAT, withEst, ranksOf, tradedGrid, litOf, dotTier, dotsOf, flipPath, cellAt, drawIndicator, levelsOf } from "./indicators/heat-tracker.js";
+export { LAYERS, HEAT, withEst, ranksOf, tradedGrid, litOf, dotTier, dotsOf, dotSize, flipPath, cellAt, drawIndicator, levelsOf } from "./indicators/heat-tracker.js";
 export { EXPO, greekMarks, expoLevels, drawExposure } from "./indicators/exposure.js";
 export { EOD, eodLevels, drawEod } from "./indicators/eod-levels.js";
 import { COLORS, num, clip, pitch, rule, say } from "./indicators/shared.js";
@@ -37,6 +37,7 @@ export function drawRange(ctx, m, view, t0, t1, { convert = (p) => p } = {}) {
   clip(ctx, view);
   ctx.fillStyle = "rgba(232,236,244,.045)"; ctx.fillRect(a, top, b - a, bot - top);
   rule(ctx, a, b, top, "rgba(232,236,244,.45)", 1, [4, 4]); rule(ctx, a, b, bot, "rgba(232,236,244,.45)", 1, [4, 4]); rule(ctx, a, b, mid, "rgba(232,236,244,.25)", 1, [1, 3]);
-  say(ctx, `+${num(m.move)}`, a + 4, top - 3, COLORS.dim, "left", 9); say(ctx, `−${num(m.move)}`, a + 4, bot + 11, COLORS.dim, "left", 9);
+  const k = view.k || 1;
+  say(ctx, `+${num(m.move)}`, a + 4, top - 3, COLORS.dim, "left", 9 * k); say(ctx, `−${num(m.move)}`, a + 4, bot + 11 * k, COLORS.dim, "left", 9 * k);
   ctx.restore();
 }

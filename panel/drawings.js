@@ -25,7 +25,7 @@ export function drawShape(g, m, q, picked = false) {
   const x = m.p.map((p) => q.x(p[0]) ?? 0), y = m.p.map((p) => q.y(p[1]));
   const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
   const fill = (x0, y0, x1, y1, color, alpha) => { g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); g.globalAlpha = 1; g.fillStyle = INK; };
-  const say = (s, tx, ty, align = "left", color = INK) => { g.font = `500 11px ${FONT}`; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillStyle = color; g.fillText(s, tx, ty); g.fillStyle = INK; };
+  const say = (s, tx, ty, align = "left", color = INK) => { g.font = `500 ${11 * (q.k || 1)}px ${FONT}`; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillStyle = color; g.fillText(s, tx, ty); g.fillStyle = INK; };
   g.save(); g.beginPath(); g.rect(0, 0, q.right, q.bottom); g.clip();
   g.strokeStyle = g.fillStyle = INK; g.lineWidth = 1.4;
   if (m.k === "hline") line(0, y[0], q.right, y[0]);

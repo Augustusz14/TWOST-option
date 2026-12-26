@@ -11,7 +11,8 @@ export const LAYERS = [
 
 // Giá trị mặc định của hộp cài đặt (contracts/heat-tracker-settings.md).
 // Mẫu: Heat Tracker mới thêm có GWAP tắt (quan-sat-mau.md); All bật cả GWAP.
-export const HEAT = { greek: "gex", w1: true, w2: true, w3: true, flip: true, gwap: false, estVol: false, type: "line", n: 5, show: "value", at: "right", hold: true, labels: true,
+// estVol bật sẵn: người dùng chọn ngày 26/12/2026, tên mức vẫn kèm "est.".
+export const HEAT = { greek: "gex", w1: true, w2: true, w3: true, flip: true, gwap: false, estVol: true, type: "line", n: 5, show: "value", at: "right", hold: true, labels: true,
   colours: "theme", pos: "#00d4ff", neg: "#ffb347", intensity: 0.684, strength: 1, dotCut: 0, dotStrength: 1, opacity: 0, cCall: "#00d4ff", cPut: "#ffb347", cFlip: "#a78bfa", cGwap: "#e8ecf4", scale: true, status: true, from: "1m", to: "M" };
 
 // Ô dương đậm thì sáng dần sang màu nóng. Hai cặp đầu đo trên mẫu; màu khác thì pha thêm trắng.
@@ -101,17 +102,46 @@ const DOT_MIN = 0.25, DOT_STEPS = [0, 0.375, 0.5, 0.625, 0.75, 0.875], DOT_SIZE 
 export const dotTier = (share) => DOT_STEPS.filter((s) => (share - DOT_MIN) / (1 - DOT_MIN) >= s).length;
 // Mỗi cột giữ n strike lớn nhất trong các ô được hiện. Hold: hàng đang giữ được chia 0,7 khi xếp hạng (đo được 1,415 đến 1,435).
 const DOT_HOLD = 1 / 0.7;
-// `cut` là Intensity của Dots: phần thêm riêng của tool, mẫu không có. Cùng thang hạng với kiểu Line; 0 là không ẩn thêm chấm nào.
+// `cut` là Intensity của Dots: phần thêm riêng của tool, mẫu không có. Ẩn chấm nhỏ hơn `cut` lần ô lớn nhất của cùng cột; dưới 25% thì
+// như mẫu. Ẩn sau bước chọn n strike, và hàng giữ cho cột sau vẫn tính trên các chấm trước khi ẩn, nên chấm chỉ mất đi, không thêm, không đổi bậc.
+// Cách cũ cắt theo hạng trên cả lưới: chấm được chọn hầu như luôn có hạng cao, N = 5 ở 0,504 hay 0,684 không mất chấm nào (research.md mục 4).
 export function dotsOf(grid, n, hold, cut = 0) {
-  const rank = cut > 0 ? ranksOf(grid) : null;
   let held = new Set();
-  return grid.map((c, j) => {
+  return grid.map((c) => {
     const max = c.reduce((m, v) => Math.max(m, Math.abs(v || 0)), 0), pick = [];
     if (max) c.forEach((v, i) => { const a = Math.abs(v || 0); if (a >= DOT_MIN * max) pick.push([i, a * (hold && held.has(i) ? DOT_HOLD : 1), dotTier(a / max), a / max]); });
     pick.sort((p, q) => q[1] - p[1]).splice(n === "all" ? Infinity : +n);
     held = new Set(pick.map((p) => p[0]));
-    return pick.filter(([i]) => !rank || rank[j][i] > cut).map(([i, , tier, share]) => ({ i, tier, share }));
+    return pick.filter((p) => cut <= DOT_MIN || p[3] >= cut).map(([i, , tier, share]) => ({ i, tier, share }));
   });
+}
+// Cỡ chấm, đo trên mẫu 25/12/2026 (specs/006-heat-dots-intensity/research.md): khi strike cách xa, chấm to theo khoảng cách, bậc 6 là 0,16 lần
+// khoảng cách (110 px → 16-17, 214 → 33-34, 455 → 72-73), bậc 1 là một phần tư số đó (214 → 8, 455 → 18). Bốn bậc giữa là suy ra, nội suy theo
+// mốc tỉ số của bậc. Khi strike sát nhau thì cỡ cũ lớn hơn và giữ nguyên.
+const DOT_GAP = 0.16, DOT_GAP_TIER = [0.25, 0.571, 0.679, 0.786, 0.893, 1];
+export const dotSize = (tier, barWidth, gap) => Math.max(dotOf(barWidth) * DOT_SIZE[tier - 1], DOT_GAP * gap * DOT_GAP_TIER[tier - 1]);
+// Quầng sáng của chấm to: mẫu toả ra khoảng bằng bán kính (8 px quanh chấm 16 px, 15 px quanh chấm 33 px). Bóng mờ 0,9 bán kính, hiện dần khi chấm
+// lớn hơn cỡ cũ và đủ khi gấp đôi, nên lúc strike sát nhau chấm vẫn như trước. Độ mờ và độ đậm bóng dò trên hai bộ số đo phần sáng ngoài lõi của mẫu
+// (vệt bậc 6, khoảng cách 110 và 214 px): 0,9 và 0,4 cho ba điểm ảnh đầu 0,21 / 0,16 / 0,11 (mẫu 0,21 / 0,16 / 0,13) và 0,39 / 0,34 / 0,31 (mẫu 0,38 / 0,33 / 0,32).
+const GLOW = 0.9, GLOW_ALPHA = 0.4;
+const glowOf = (tier, barWidth, gap) => { const small = dotOf(barWidth) * DOT_SIZE[tier - 1]; return GLOW * Math.min(1, Math.max(0, (DOT_GAP * gap * DOT_GAP_TIER[tier - 1]) / small - 1)); };
+// Chấm kèm bóng vẽ sẵn một lần cho mỗi (màu, bán kính, độ mờ, tỉ lệ điểm ảnh): chart vẽ lại mỗi lần rê chuột, bóng mờ tính cho từng chấm thì chậm.
+const SPRITES = new Map();
+function dotSprite(color, r0, blur0, dpr) {
+  // Làm tròn tới 1/4 px để phóng to thu nhỏ trục giá không tạo ảnh mới liên tục.
+  const r = Math.round(r0 * 4) / 4, blur = Math.round(blur0 * 4) / 4, key = `${color} ${r} ${blur} ${dpr}`;
+  let s = SPRITES.get(key);
+  if (s) return s;
+  if (SPRITES.size > 400) SPRITES.clear();
+  const pad = Math.ceil(r + blur * 2 + 1), cv = document.createElement("canvas"), g = cv.getContext("2d");
+  cv.width = cv.height = Math.ceil(2 * pad * dpr);
+  g.scale(dpr, dpr);
+  // shadowBlur tính theo điểm ảnh của canvas, không theo phép scale ở trên.
+  g.shadowColor = `rgba(${rgb(color).join(",")},${GLOW_ALPHA})`; g.shadowBlur = blur * dpr; g.fillStyle = color;
+  g.beginPath(); g.arc(pad, pad, r, 0, Math.PI * 2); g.fill();
+  s = { cv, pad };
+  SPRITES.set(key, s);
+  return s;
 }
 // Ảnh cột x strike của kiểu Line: mỗi ô là một điểm ảnh, màu gốc nhân độ sáng. Vẽ giãn ra thì màu tự nối giữa hai tâm cột.
 // Mỗi strike chiếm ba hàng giống nhau và hai cột ngoài cùng được lặp lại: khi phóng to, trình duyệt trộn cả điểm ảnh kề bên,
@@ -151,7 +181,8 @@ const dotOf = (barWidth) => Math.min(barWidth, 7);
 // Hàng của một mức: đúng 10% khoảng cách, thu nhỏ thì ít nhất 2 px (quầng sáng bên dưới cộng thêm phần còn lại).
 const levelLineOf = (gap) => Math.max(2, gap * 0.1);
 // Ánh sáng cộng thêm trên hàng của một mức: [nới ra mỗi bên bao nhiêu px, độ đậm], ngoài cùng là quầng mờ.
-const WALL_LIGHT = [[0, 0.266], [0.8, 0.008], [1.6, 0.005], [2.4, 0.004], [3.2, 0.003]];
+// Lõi của mức 1 và của mức 2, 3: đọc thẳng từ lệnh vẽ của mẫu 26/12/2026 (0,32 rồi 0,19; 0,17 rồi 0,10), gần số đo điểm ảnh trước đó (0,532 và 0,266).
+const WALL_CORE = [0.51, 0.27], WALL_LIGHT = [[0.8, 0.008], [1.6, 0.005], [2.4, 0.004], [3.2, 0.003]];
 
 // Ô lưới tại một điểm trên chart, cho tooltip: { strike, value, time } hoặc null.
 export function cellAt(data, t, price, y) {
@@ -179,14 +210,18 @@ function heatLayer(ctx, data, view, y, S) {
   };
   if (!data.grid.length || !data.strikes.length) return [];
   if (S.type === "dots") {
-    const picks = dotsOf(data.grid, S.n, S.hold, S.dotCut), big = dotOf(view.barWidth), xs = data.times.map((t) => view.xOf(t));
+    const picks = dotsOf(data.grid, S.n, S.hold, S.dotCut), xs = data.times.map((t) => view.xOf(t));
+    // Cỡ và quầng sáng theo bậc chỉ phụ thuộc khoảng cách strike và bề rộng cột, tính một lần. Chấm có thể to hơn cột: mẫu cho chấm chồng nhau.
+    const dpr = ctx.getTransform?.()?.a || 1, sprites = typeof document !== "undefined";
+    const look = DOT_SIZE.map((_, k) => { const r = Math.max(0.7, dotSize(k + 1, view.barWidth, gap) / 2), b = glowOf(k + 1, view.barWidth, gap) * r; return { r, blur: b >= 0.5 ? b : 0 }; });
     picks.forEach((pick, j) => {
       if (xs[j] == null) return;
       for (const { i, tier } of pick) {
-        const cy = y(data.strikes[i]);
-        if (!inside(cy)) continue;
-        ctx.globalAlpha = DOT_ALPHA[tier - 1] * S.dotStrength; ctx.fillStyle = data.grid[j][i] > 0 ? S.pos : S.neg;
-        ctx.beginPath(); ctx.arc(xs[j], cy, Math.max(0.7, (big * DOT_SIZE[tier - 1]) / 2), 0, Math.PI * 2); ctx.fill();
+        const cy = y(data.strikes[i]), { r, blur } = look[tier - 1], color = data.grid[j][i] > 0 ? S.pos : S.neg;
+        if (cy == null || cy < top - r - 2 * blur || cy > bottom + r + 2 * blur) continue;
+        ctx.globalAlpha = DOT_ALPHA[tier - 1] * S.dotStrength;
+        if (blur && sprites) { const { cv, pad } = dotSprite(color, r, blur, dpr); ctx.drawImage(cv, xs[j] - pad, cy - pad, 2 * pad, 2 * pad); continue; }
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xs[j], cy, r, 0, Math.PI * 2); ctx.fill();
       }
     });
     ctx.globalAlpha = 1;
@@ -233,7 +268,7 @@ function wallRows(ctx, data, view, y, S) {
     const cy = y(k);
     if (![S.w1, S.w2, S.w3][i] || cy == null || cy < view.top || cy > view.bottom) return;
     ctx.fillStyle = color;
-    for (const [extra, a] of WALL_LIGHT) { ctx.globalAlpha = i ? a : 2 * a; ctx.fillRect(from, cy - bar / 2 - extra, view.right - from, bar + 2 * extra); }
+    for (const [extra, a] of [[0, i ? WALL_CORE[1] : WALL_CORE[0] / 2], ...WALL_LIGHT]) { ctx.globalAlpha = i ? a : 2 * a; ctx.fillRect(from, cy - bar / 2 - extra, view.right - from, bar + 2 * extra); }
   });
   ctx.restore();
 }
@@ -246,20 +281,20 @@ export function drawIndicator(ctx, data, view, { on = {}, convert = (p) => p, di
   const dots = on.heat !== false ? heatLayer(ctx, data, view, y, S) : [];
   if (on.heat !== false && on.walls !== false && data.times.length) wallRows(ctx, data, view, y, S);
   // Đường flip và GWAP của mẫu nằm trên nến, nên chỉ tính điểm ở đây; drawLevels vẽ, sau khi chart chủ đã vẽ nến.
-  const paths = [], path = (pts, color, dash, width) => {
+  const paths = [], path = (pts, color, dash, width, more) => {
     const at = pts.map(([t, p]) => { const x = view.xOf(t), yy = p == null ? null : y(p); return x == null || yy == null ? null : [x, yy]; });
-    paths.push({ at, color, dash, width });
+    paths.push({ at, color, dash, width, ...more });
     return at.findLast(Boolean)?.[1] ?? null;
   };
-  if (show("flip")) path(flipPath(data.flips), S.cFlip, [], 2);
+  if (show("flip")) path(flipPath(data.flips), S.cFlip, [], 2, { under: 4.5 });
   if (show("gwap")) {
     // Không có GWAP thật thì vẽ đường ước lượng từ giá (gwaps_est), nét chấm thưa và luôn ghi "est.".
     const guess = data.gwaps.every((g) => g[1] == null) && data.gwaps_est?.some((g) => g[1] != null);
-    const at = guess ? path(data.gwaps_est, S.cGwap, [2, 5], 1.4) : path(data.gwaps, S.cGwap, [6, 4], 1.4);
-    if (guess) { if (inside(at)) say(ctx, "GWAP est.", left + 4, at + 3, COLORS.dim, "left", 9); }
-    else if (inside(at)) say(ctx, "GWAP", left + 4, at + 3, COLORS.dim, "left", 9);
+    const at = guess ? path(data.gwaps_est, S.cGwap, [2, 5], 1.4, { alpha: 0.75 }) : path(data.gwaps, S.cGwap, [6, 4], 1.4, { alpha: 0.75 });
+    if (guess) { if (inside(at)) say(ctx, "GWAP est.", left + 4, at + 3, COLORS.dim, "left", 9 * (view.k || 1)); }
+    else if (inside(at)) say(ctx, "GWAP", left + 4, at + 3, COLORS.dim, "left", 9 * (view.k || 1));
     // Bật GWAP mà nguồn không có số: ghi lý do ở góc dưới trái, không vẽ đường nào.
-    else if (data.gwaps.length && data.gwaps.every((g) => g[1] == null)) say(ctx, `GWAP – ${reason(data, "GWAP")}`, left + 4, bottom - 6, COLORS.dim, "left", 9);
+    else if (data.gwaps.length && data.gwaps.every((g) => g[1] == null)) say(ctx, `GWAP – ${reason(data, "GWAP")}`, left + 4, bottom - 6, COLORS.dim, "left", 9 * (view.k || 1));
   }
   ctx.restore();
   const out = levelsOf(data, on, S).map((l) => ({ ...l, value: convert(l.price), y: y(l.price), visible: inside(y(l.price)), digits }));
@@ -268,13 +303,15 @@ export function drawIndicator(ctx, data, view, { on = {}, convert = (p) => p, di
   return out;
 }
 
-// Danh sách mức giá để chart chủ gắn nhãn. tag: có nhãn màu trên trục giá.
+// Tên nhãn flip theo greek của lưới, đọc trên mẫu 26/12/2026.
+const FLIP_NAME = { gex: "GAMMA FLIP", dex: "DELTA FLIP", vex: "VANNA FLIP", chex: "CHARM FLIP" };
+// Danh sách mức giá để chart chủ gắn nhãn. tag: có nhãn màu trên trục giá; wall 2 và 3 không có, như mẫu.
 export function levelsOf(data, on = {}, style = HEAT) {
   const S = { ...HEAT, ...style }, L = data.levels, out = [], wall = [S.w1, S.w2, S.w3], est = data.estOn ? " est." : "";
   if (on.walls !== false) {
     L.call_walls.forEach((p, i) => wall[i] && out.push({ name: (i ? `CALL WALL ${i + 1}` : "CALL RESISTANCE") + est, price: p, color: S.cCall, main: !i, tag: !i }));
     L.put_walls.forEach((p, i) => wall[i] && out.push({ name: (i ? `PUT WALL ${i + 1}` : "PUT SUPPORT") + est, price: p, color: S.cPut, main: !i, tag: !i }));
   }
-  if (on.flip !== false && S.flip && L.flip != null) out.push({ name: "GAMMA FLIP" + est, price: L.flip, color: S.cFlip, main: true, tag: true });
+  if (on.flip !== false && S.flip && L.flip != null) out.push({ name: (FLIP_NAME[data.greek] || FLIP_NAME.gex) + est, price: L.flip, color: S.cFlip, main: true, tag: true, flip: true });
   return out;
 }

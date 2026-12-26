@@ -108,7 +108,7 @@ function fit(list) {
   const q = list.closest("dialog, .desk"), b = q?.matches(".desk") ? q.getBoundingClientRect() : { left: 0, right: Infinity };
   const lo = Math.max(b.left, 0) + 8, hi = Math.min(b.right, document.documentElement.clientWidth) - 8, r = list.getBoundingClientRect();
   const dx = r.left < lo ? lo - r.left : r.right > hi ? Math.max(hi - r.right, lo - r.left) : 0;
-  if (dx) list.style.transform = `translateX(${Math.round(dx)}px)`;
+  if (dx) list.style.transform = `translateX(${Math.round(dx / (list.currentCSSZoom || 1))}px)`; // menu nằm trong hàng nút có zoom thì px của nó cũng bị phóng
 }
 
 // Phím trong một danh sách menu: mũi tên, Home, End; Escape đóng mà không đóng luôn hộp thoại chứa nó.
@@ -158,12 +158,19 @@ export function actions(label, items, { cls = "act", html = icon.more, key } = {
     e.stopPropagation();
     if (list) return closeMenus();
     closeMenus();
-    // Mục: [chữ, hàm, { sub: dòng mô tả, checked: true/false, disabled }]
-    list = h("div", { class: "list", role: "menu", "aria-label": label }, items().map(([t, fn, o = {}]) => h("button", {
-      type: "button", role: o.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": o.checked == null ? null : String(o.checked), "aria-disabled": o.disabled ? "true" : null, class: o.sub ? "two" : null,
-      onclick: (ev) => { ev.stopPropagation(); if (o.disabled) return; closeMenus(); btn.focus(); fn(); },
-    }, h("span", { text: t }), o.sub ? h("small", { text: o.sub }) : null)));
+    // Mục: [chữ, hàm, { sub: dòng mô tả, checked: true/false, disabled, items: các mục con }]. Mục có items thì mở danh sách con ngay trong menu, dòng đầu quay lại.
+    const row = ([t, fn, o = {}]) => h("button", {
+      type: "button", role: o.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": o.checked == null ? null : String(o.checked), "aria-disabled": o.disabled ? "true" : null, "aria-haspopup": o.items ? "menu" : null, class: o.items ? "sub" : o.sub ? "two" : null,
+      onclick: (ev) => { ev.stopPropagation(); if (o.disabled) return; if (o.items) return into(t, o.items); closeMenus(); btn.focus(); fn(); },
+    }, h("span", { text: t }), o.sub ? h("small", { text: o.sub }) : null);
+    const into = (t, rows) => {
+      list.replaceChildren(h("button", { type: "button", role: "menuitem", class: "up", "aria-label": `Back, ${t}`, onclick: (ev) => { ev.stopPropagation(); list.replaceChildren(...items().map(row)); [...list.children].find((b) => b.textContent === t)?.focus(); } }, h("span", { text: t })), ...rows.map(row));
+      fit(list); list.children[1]?.focus();
+    };
+    list = h("div", { class: "list", role: "menu", "aria-label": label }, items().map(row));
     keys(list, btn);
+    const step = list.onkeydown;
+    list.onkeydown = (ev) => { const go = ev.key === "ArrowRight" ? ev.target.closest?.(".sub") : ev.key === "ArrowLeft" ? list.querySelector(".up") : null; if (go) { ev.preventDefault(); ev.stopPropagation(); go.click(); } else step(ev); };
     box.append(list);
     fit(list);
     btn.setAttribute("aria-expanded", "true");
